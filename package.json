@@ -1,0 +1,45 @@
+{
+  "name": "ai-landing-page-analyzer",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "npm run build && vite preview",
+    "deploy": "npm run build && wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc -b",
+    "cf-typegen": "wrangler types",
+    "db:migrate:local": "wrangler d1 migrations apply landing-analyzer --local",
+    "db:migrate:remote": "wrangler d1 migrations apply landing-analyzer --remote",
+    "docs:prompts": "tsx scripts/gen-prompts-doc.ts"
+  },
+  "dependencies": {
+    "@cloudflare/puppeteer": "^2.0.1",
+    "hono": "^4.13.23",
+    "linkedom": "^0.18.15",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.70.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.170.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261123.1": true,
+    "workerd@1.20261129.1": true
+  }
+}

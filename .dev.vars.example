@@ -1,0 +1,5 @@
+# OpenAI-compatible endpoint that serves DeepSeek (e.g. the comosin gateway or https://api.deepseek.com)
+LLM_BASE_URL=https://api.deepseek.com
+LLM_API_KEY=sk-...
+# Optional override (default set in wrangler.jsonc vars)
+# LLM_MODEL=deepseek-v4.1-flash
