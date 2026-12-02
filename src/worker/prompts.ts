@@ -5,7 +5,7 @@ import type { PageElement, PageModel } from "./extract";
  * All prompts sent to LLMs live in this file. The README reproduces them verbatim.
  * Bump PROMPT_VERSION whenever a prompt changes; it is stored with every llm_calls row.
  */
-export const PROMPT_VERSION = "v5";
+export const PROMPT_VERSION = "v6";
 
 // ---------------------------------------------------------------------------------------------
 // 1) Visual pass (Workers AI vision model, input = 1280×800 above-the-fold screenshot)
@@ -202,7 +202,7 @@ export function buildAnalysisUserPrompt(model: PageModel, visual: VisualObservat
 Page title: ${JSON.stringify(model.title || "(none)")}
 Meta description: ${JSON.stringify(model.metaDescription || "(none)")}
 Language: ${model.lang || "unknown"}
-Render mode: ${model.renderMode === "browser" ? "headless browser (positions measured at 1280x800)" : "static HTML (no positions or screenshot)"}
+Render mode: ${model.renderMode === "browser" ? "headless browser (positions measured at 1280x800)" : "static HTML (no positions or screenshot). CSS was not applied, so text that is normally hidden (rotating headlines, inactive tabs, mobile menus, carousel slides) may appear merged or duplicated. Do NOT report garbled, merged or duplicated text as an issue in this mode."}
 
 MEASURED FACTS (computed by code, reliable)
 - Visible words (excluding nav/footer): ${s.word_count}

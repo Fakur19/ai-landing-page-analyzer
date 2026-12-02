@@ -255,7 +255,7 @@ export function extractPage(
   const push = (el: DEl, kind: ElementKind, text: string, extra: Partial<PageElement> = {}) => {
     text = normalizeText(text);
     if (!text) return;
-    if (kind === "text" && /^skip to (the )?(main )?content$/i.test(text)) return;
+    if (/^skip to (the )?(main )?(content|navigation)$/i.test(text)) return; // accessibility skip links
     const region = extra.region ?? regionOf(el);
     const key = `${kind}|${text.toLowerCase()}`;
     const prev = seen.get(key);
