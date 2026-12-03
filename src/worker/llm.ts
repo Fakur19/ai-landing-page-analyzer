@@ -14,7 +14,7 @@ export type ChatMessage =
 
 export interface CallMeta {
   analysisId: string;
-  purpose: "visual" | "analysis" | "analysis_retry";
+  purpose: "visual" | "visual_fallback" | "analysis" | "analysis_retry";
   promptVersion: string;
 }
 
@@ -97,7 +97,7 @@ export async function chatJson(
   env: Env,
   meta: CallMeta,
   messages: ChatMessage[],
-  opts: { maxTokens?: number; temperature?: number; jsonSchema?: object } = {},
+  opts: ChatOpts & { jsonSchema?: object } = {},
 ): Promise<LlmResponse> {
   if (opts.jsonSchema) {
     try {
@@ -110,15 +110,23 @@ export async function chatJson(
   return chatJsonOnce(env, meta, messages, opts, { type: "json_object" });
 }
 
+interface ChatOpts {
+  maxTokens?: number;
+  temperature?: number;
+  /** Defaults to LLM_MODEL. */
+  model?: string;
+  timeoutMs?: number;
+}
+
 async function chatJsonOnce(
   env: Env,
   meta: CallMeta,
   messages: ChatMessage[],
-  opts: { maxTokens?: number; temperature?: number },
+  opts: ChatOpts,
   responseFormat: object,
 ): Promise<LlmResponse> {
   const baseUrl = (env.LLM_BASE_URL || "https://api.deepseek.com").replace(/\/+$/, "");
-  const model = env.LLM_MODEL || "deepseek-v4.1-flash";
+  const model = opts.model || env.LLM_MODEL || "deepseek-v4.1-flash";
   const provider = safeHost(baseUrl);
   const body = {
     model,
@@ -139,7 +147,7 @@ async function chatJsonOnce(
       method: "POST",
       headers: { Authorization: `Bearer ${env.LLM_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(150_000),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 150_000),
     });
     const raw = await res.text();
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${raw.slice(0, 500)}`);
@@ -160,7 +168,7 @@ async function chatJsonOnce(
     meta,
     provider,
     model,
-    input: JSON.stringify({ ...body, messages }),
+    input: JSON.stringify({ ...body, messages: await redactImages(messages) }),
     output: text,
     inputTokens,
     outputTokens,
@@ -174,11 +182,30 @@ async function chatJsonOnce(
   return { text, model, inputTokens, outputTokens, latencyMs };
 }
 
-const VISION_TIMEOUT_MS = 40_000;
+const VISION_TIMEOUT_MS = 30_000;
 
-/** Workers AI vision model call (used for the screenshot / visual pass). */
+/**
+ * Visual pass on the screenshot. Primary: the same DeepSeek model as the analysis (it accepts images
+ * through the OpenAI-compatible gateway). Fallback: a Workers AI vision model, so one provider hiccup
+ * doesn't cost the visual notes. Both attempts are logged; the step stays optional for the caller.
+ */
 export async function visionJson(env: Env, meta: CallMeta, messages: ChatMessage[]): Promise<LlmResponse> {
-  const model = env.VISION_MODEL;
+  try {
+    return await chatJsonOnce(
+      env,
+      meta,
+      messages,
+      { model: env.VISION_MODEL || env.LLM_MODEL, temperature: 0, maxTokens: 1500, timeoutMs: VISION_TIMEOUT_MS },
+      { type: "json_object" },
+    );
+  } catch (err) {
+    console.warn("primary vision model failed, trying Workers AI fallback", err);
+    return workersAiVision(env, { ...meta, purpose: "visual_fallback" }, messages);
+  }
+}
+
+async function workersAiVision(env: Env, meta: CallMeta, messages: ChatMessage[]): Promise<LlmResponse> {
+  const model = env.VISION_FALLBACK_MODEL;
   const started = Date.now();
   let text: string | null = null;
   let inputTokens: number | null = null;
@@ -190,7 +217,7 @@ export async function visionJson(env: Env, meta: CallMeta, messages: ChatMessage
       max_tokens: 1500,
       temperature: 0,
     } as never) as Promise<{ response?: unknown; usage?: { prompt_tokens?: number; completion_tokens?: number } }>;
-    // The visual pass is optional: don't let a slow model hold up the whole analysis.
+    // Workers AI vision can be very slow; don't let it hold up the whole analysis.
     const out = await Promise.race([
       run,
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`timed out after ${VISION_TIMEOUT_MS / 1000}s`)), VISION_TIMEOUT_MS)),

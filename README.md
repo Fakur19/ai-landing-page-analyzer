@@ -12,7 +12,7 @@ Built for the KPI Media Associate AI Engineer take-home.
 | Frontend | React 19 + Vite + Tailwind CSS 4 |
 | Backend | Hono on a Cloudflare Worker (same Worker serves the SPA) |
 | Database | Cloudflare D1 (`llm_calls` log table + `analyses`) |
-| AI | DeepSeek `deepseek-v4.1-flash` (OpenAI-compatible gateway) for the analysis, Workers AI `llama-4-scout-17b-16e-instruct` for the visual pass |
+| AI | DeepSeek `deepseek-v4.1-flash` (OpenAI-compatible gateway) for both the analysis and the visual pass (it accepts images); Workers AI `llama-4-scout-17b-16e-instruct` as the vision fallback |
 | Rendering | Cloudflare Browser Rendering (headless Chrome via `@cloudflare/puppeteer`) |
 | Hosting | Cloudflare Workers |
 
@@ -98,7 +98,7 @@ URL ──► 1. URL guard ──► 2. Render in headless Chrome ──► 3. E
    - or it has no headings, CTAs or forms at all.
 
    The model can also decline (`status: "insufficient_content"`), for example on a documentation placeholder like `example.com`.
-5. **Visual pass** (optional feature): a vision model looks at the first-screen screenshot. It reports the headline it sees, whether a CTA is clearly visible, and 3–6 observations about hierarchy, clutter, contrast and imagery. This step is time-boxed to 40 s. If it fails, the analysis continues without it and the result says so.
+5. **Visual pass** (optional feature): a vision model looks at the first-screen screenshot. It reports the headline it sees, whether a CTA is clearly visible, and 3–6 observations about hierarchy, clutter, contrast and imagery. It uses the same DeepSeek model as the analysis (about 5 s). If that call fails, a Workers AI vision model (`llama-4-scout`) is tried as a fallback; each attempt is time-boxed to 30 s. If both fail, the analysis continues without visual notes, visual hierarchy is left out of the score, and the result says so.
 6. **Analysis**: DeepSeek gets the page model, the measured facts and the visual notes. It returns a JSON summary, a 0–10 score per criterion against a written rubric, and 3–5 issues. **Three samples run in parallel** (see "How the score is decided").
 7. **Validation and grounding** (`grounding.ts`): the output is checked against a zod schema. Then **every issue's quote must actually occur in the element it cites**; matching ignores whitespace, case and curly quotes. Quotes found in a different element are re-pointed to that element. Invented quotes are discarded. If no sample produces at least 3 verifiable issues, the model gets one corrective retry that lists the exact problems. Unverifiable findings are never shown.
 8. **Score**: computed in code from the per-criterion medians. The LLM never outputs the overall number.
@@ -117,6 +117,18 @@ The UI shows the score with its breakdown, the summary, and the issues next to t
   - A long run of plain links (a project directory) is treated as a link list, not 30 CTAs.
   - Menu toggle buttons are not CTAs.
   - The cookie-banner filter only matches whole tokens, so `class="trusted-partners"` survives.
+- **Reasoning ("thinking") mode is off, based on a measurement.** The gateway supports `reasoning_effort`. I replayed the exact stored analysis inputs of the three test pages from `llm_calls`, 5 samples each, with the default setting and with `reasoning_effort: "high"`:
+
+  | Page | Setting | Scores (5 samples) | Spread | Latency (median) | Output tokens (median) | Quotes found on page |
+  |---|---|---|---|---|---|---|
+  | Shopify free trial | default | 62, 64, 63, 59, 57 | 7 | 9.9 s | 1,463 | 25/25 |
+  | | high | 56, 62, 56, 58, 65 | 9 | 22.5 s | 3,203 | 25/25 |
+  | LINGsCARS | default | 62, 62, 57, 61, 56 | 6 | 17.1 s | 1,619 | 25/25 |
+  | | high | 53, 52, 61, 52, 57 | 9 | 38.3 s | 4,785 | 25/25 |
+  | Pinhome | default | 56, 54, 54, 56, 58 | 4 | 11.4 s | 1,589 | 25/25 |
+  | | high | 52, 50, 57, 50, 51 | 7 | 35.4 s | 4,817 | 25/25 |
+
+  Thinking was 2–3× slower and used about 3× the output tokens. It was *less* consistent (larger spread), and it scored 4–8 points lower across the board. That makes it stricter, not demonstrably more accurate. The issues covered the same themes; a few were sharper (e.g. "the 'Termurah' price-match promise can't be verified because no price is shown"). Grounding was 100% in both settings. For a tool where the user waits for the result, that trade isn't worth it. The heavy lifting for accuracy is done in code anyway: grounding, the code-computed score, and the median of three samples.
 
 ---
 
@@ -165,16 +177,16 @@ Schema: [`migrations/0001_init.sql`](migrations/0001_init.sql).
 <!-- LOG-SAMPLE:START -->
 Sample rows from the production `llm_calls` table (`wrangler d1 execute landing-analyzer --remote`). `input` and `output` are truncated here; the table stores them in full.
 
-**A successful analysis** (Shopify free trial): one vision call plus three parallel analysis samples.
+**A successful analysis** (Shopify homepage): one visual-pass call plus three parallel analysis samples, all on DeepSeek.
 
 | created_at | provider | model | purpose | in tok | out tok | total | latency ms | status | input (start) | output (start) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 2026-12-03T00:38:57.748Z | workers-ai | `@cf/meta/llama-4-scout-17b-16e-instruct` | visual | 2265 | 380 | 2645 | 19406 | ok | `{"model":"@cf/meta/llama-4-scout-17b-16e-instruct","messages":[{"role"…` (1869 chars) | ````\n{\n  "headline_text": "Your business starts with Shopify"…` (1659 chars) |
-| 2026-12-03T00:39:05.396Z | api.cosmosin.io | `deepseek-v4.1-flash` | analysis | 4688 | 1409 | 6097 | 7639 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (16867 chars) | `{\n  "status": "ok",\n  "reason": null,\n  "summary": {\n    "pa…` (5691 chars) |
-| 2026-12-03T00:39:05.767Z | api.cosmosin.io | `deepseek-v4.1-flash` | analysis | 4688 | 1311 | 5999 | 8005 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (16867 chars) | `{"status": "ok", "reason": null, "summary": {"page_type": "S…` (5299 chars) |
-| 2026-12-03T00:39:05.879Z | api.cosmosin.io | `deepseek-v4.1-flash` | analysis | 4688 | 1454 | 6142 | 8114 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (16867 chars) | `{\n  "status": "ok",\n  "reason": null,\n  "summary": {\n    "pa…` (5867 chars) |
+| 2026-12-03T01:00:27.691Z | api.cosmosin.io | `deepseek-v4.1-flash` | visual | 1033 | 486 | 1519 | 4678 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (1937 chars) | `{\n  "headline_text": "Be the next",\n  "primary_cta_text": "S…` (2043 chars) |
+| 2026-12-03T01:00:37.341Z | api.cosmosin.io | `deepseek-v4.1-flash` | analysis | 5880 | 1498 | 7378 | 9639 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (21282 chars) | `{\n  "status": "ok",\n  "reason": null,\n  "summary": {\n    "pa…` (6164 chars) |
+| 2026-12-03T01:00:37.518Z | api.cosmosin.io | `deepseek-v4.1-flash` | analysis | 5880 | 1516 | 7396 | 9809 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (21282 chars) | `{\n  "status": "ok",\n  "reason": null,\n  "summary": {\n    "pa…` (6315 chars) |
+| 2026-12-03T01:00:37.942Z | api.cosmosin.io | `deepseek-v4.1-flash` | analysis | 5880 | 1358 | 7238 | 10236 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (21282 chars) | `{"status":"ok","reason":null,"summary":{"page_type":"SaaS e-…` (5887 chars) |
 
-**Failures are logged too.** This was the first production request, sent before the secrets had propagated, while the vision model was also slow:
+**Failures are logged too.** This was the first production request, sent before the secrets had propagated. At that time the visual pass still ran on Workers AI, which timed out:
 
 | created_at | model | purpose | latency ms | status | error |
 |---|---|---|---|---|---|
@@ -192,7 +204,7 @@ Sample rows from the production `llm_calls` table (`wrangler d1 execute landing-
 <!-- PROMPTS:START (generated by `npm run docs:prompts`, do not edit by hand) -->
 Prompt version: `v6` (stored in every `llm_calls` row). Source: [`src/worker/prompts.ts`](src/worker/prompts.ts).
 
-### 1. Visual pass: system prompt (Workers AI vision model)
+### 1. Visual pass: system prompt (DeepSeek with image input; Workers AI `llama-4-scout` as fallback)
 
 ````text
 You are a conversion-focused UX reviewer. You will see a screenshot of the FIRST SCREEN (1280x800, above the fold) of a landing page that visitors reach from a paid ad.
@@ -413,12 +425,12 @@ Reply with ONLY one JSON object with EXACTLY this structure (no other keys, no m
 ## Limitations and trade-offs
 
 - **Browser Rendering quota.** On the Workers Free plan, headless browser time is limited per day. When it runs out, the app falls back to raw HTML. That fallback has no screenshot and no visual pass, and it fails on sites that block non-browser clients; the result says which mode was used.
-- **Latency.** An analysis takes about 30–70 s: rendering takes 10–30 s, the vision model 12–20 s (capped at 40 s), and the analysis samples about 12 s (in parallel). Progress is streamed so the wait is visible.
+- **Latency.** An analysis takes about 25–50 s: rendering takes 10–30 s, the visual pass about 5 s, and the analysis samples about 10 s (in parallel). Progress is streamed so the wait is visible.
 - **Some sites block headless browsers** (Pinhome answers HTTP 403) but allow plain requests; others do the opposite (LINGsCARS blocks plain requests). Using the browser first with a fetch fallback covers both, but a site that blocks both can't be analyzed, and the app says so.
 - **Static fallback reads HTML without CSS.** Text that is normally hidden (rotating headlines, inactive tabs, carousel slides) can show up merged. The prompt tells the model not to report that as an issue, but static-mode results are clearly less reliable than browser-mode ones.
 - **Desktop only.** Positions and the fold are measured at 1280×800. A mobile pass (390×844) would be the natural next step, since most ad traffic is mobile.
 - **One page, as an anonymous first-time visitor.** The app doesn't log in, doesn't fill forms, and doesn't follow the CTA.
-- **The vision model is small**, so its notes are treated as hints. The analysis prompt tells DeepSeek to trust the extraction when the two disagree.
+- **Visual notes are hints, not facts.** A screenshot can catch an animation mid-way (e.g. a rotating headline shown half-typed), and the fallback vision model is small. The analysis prompt tells DeepSeek to trust the extraction when the two disagree.
 - **Grounding checks quotes, not judgment.** A quoted element can still be interpreted wrongly. The rubric, the median of three samples, and the "don't claim something is missing if an embed couldn't be read" rule reduce this, but don't eliminate it.
 - **Structured output.** The gateway accepted `response_format: json_schema` but didn't reliably enforce it, so the shape is guaranteed by an explicit JSON skeleton at the end of the prompt plus zod validation. An unenforced schema request is still sent, with a fallback to `json_object` if the gateway rejects it.
 

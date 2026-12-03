@@ -8,7 +8,7 @@ import type { PageElement, PageModel } from "./extract";
 export const PROMPT_VERSION = "v6";
 
 // ---------------------------------------------------------------------------------------------
-// 1) Visual pass (Workers AI vision model, input = 1280×800 above-the-fold screenshot)
+// 1) Visual pass (DeepSeek with image input; Workers AI vision model as fallback; input = 1280×800 above-the-fold screenshot)
 // ---------------------------------------------------------------------------------------------
 
 export const VISION_SYSTEM_PROMPT = `You are a conversion-focused UX reviewer. You will see a screenshot of the FIRST SCREEN (1280x800, above the fold) of a landing page that visitors reach from a paid ad.
