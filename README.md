@@ -6,6 +6,8 @@ Paste the URL of a landing page and get a conversion review: an overall **score*
 
 Built for the KPI Media Associate AI Engineer take-home.
 
+![Start page: a real result being scanned, with findings pinned to the page](docs/screenshots/landing.png)
+
 | | |
 |---|---|
 | Language | TypeScript (strict) |
@@ -108,7 +110,7 @@ The UI puts the evidence next to every claim:
 - **Score card**: the score, the summary, and a per-criterion breakdown, so the number explains itself.
 - **Issue cards**: each one shows a crop of the screenshot around the cited element (outlined), the verbatim quote, why it matters, the fix, and suggested copy. The crop is pure CSS (the full screenshot positioned inside an aspect-ratio box), so no image processing runs on the server.
 - **Page viewer**: the full-page screenshot in a browser frame, with numbered markers and the fold line. Hovering or clicking an issue spotlights its element, by dimming the rest of the page and scrolling to it. A *First screen* toggle shows exactly what the vision pass saw, and *Expand* opens a full-size view that steps through the issues with ← →.
-- **Examples**: the start page links to the three saved test analyses. They load from D1 and don't re-run anything.
+- **Start page**: the hero is a real result, not an illustration. It shows the first screen of lingscars.com as the analyzer rendered it. A scan line reveals the page over an ordered-dither (Bayer) pixel rendering of the same screenshot, drawn on a canvas, and pins two of the issues it found. Below it are a timeline of a real run (model calls vs. plain code) and three saved analyses (two of the test pages plus the author's own landing page), which load from D1 without re-running anything. Animations respect `prefers-reduced-motion`.
 
 ![Issue card with element crop, and the page viewer spotlighting the same element](docs/screenshots/viewer-spotlight.png)
 
@@ -183,23 +185,20 @@ Schema: [`migrations/0001_init.sql`](migrations/0001_init.sql).
 <!-- LOG-SAMPLE:START -->
 Sample rows from the production `llm_calls` table (`wrangler d1 execute landing-analyzer --remote`). `input` and `output` are truncated here; the table stores them in full.
 
-**A successful analysis** (Shopify homepage): one visual-pass call plus three parallel analysis samples, all on DeepSeek.
+**A successful analysis** (Shopify homepage): one visual-pass call plus three parallel analysis samples, all on DeepSeek. (`provider` stores the endpoint host; it is shown generically here. The base URL is configurable via `LLM_BASE_URL`.)
 
 | created_at | provider | model | purpose | in tok | out tok | total | latency ms | status | input (start) | output (start) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 2026-12-03T01:00:27.691Z | api.cosmosin.io | `deepseek-v4.1-flash` | visual | 1033 | 486 | 1519 | 4678 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (1937 chars) | `{\n  "headline_text": "Be the next",\n  "primary_cta_text": "S…` (2043 chars) |
-| 2026-12-03T01:00:37.341Z | api.cosmosin.io | `deepseek-v4.1-flash` | analysis | 5880 | 1498 | 7378 | 9639 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (21282 chars) | `{\n  "status": "ok",\n  "reason": null,\n  "summary": {\n    "pa…` (6164 chars) |
-| 2026-12-03T01:00:37.518Z | api.cosmosin.io | `deepseek-v4.1-flash` | analysis | 5880 | 1516 | 7396 | 9809 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (21282 chars) | `{\n  "status": "ok",\n  "reason": null,\n  "summary": {\n    "pa…` (6315 chars) |
-| 2026-12-03T01:00:37.942Z | api.cosmosin.io | `deepseek-v4.1-flash` | analysis | 5880 | 1358 | 7238 | 10236 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (21282 chars) | `{"status":"ok","reason":null,"summary":{"page_type":"SaaS e-…` (5887 chars) |
+| 2026-12-03T01:00:27.691Z | openai-compatible | `deepseek-v4.1-flash` | visual | 1033 | 486 | 1519 | 4678 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (1937 chars) | `{\n  "headline_text": "Be the next",\n  "primary_cta_text": "S…` (2043 chars) |
+| 2026-12-03T01:00:37.341Z | openai-compatible | `deepseek-v4.1-flash` | analysis | 5880 | 1498 | 7378 | 9639 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (21282 chars) | `{\n  "status": "ok",\n  "reason": null,\n  "summary": {\n    "pa…` (6164 chars) |
+| 2026-12-03T01:00:37.518Z | openai-compatible | `deepseek-v4.1-flash` | analysis | 5880 | 1516 | 7396 | 9809 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (21282 chars) | `{\n  "status": "ok",\n  "reason": null,\n  "summary": {\n    "pa…` (6315 chars) |
+| 2026-12-03T01:00:37.942Z | openai-compatible | `deepseek-v4.1-flash` | analysis | 5880 | 1358 | 7238 | 10236 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (21282 chars) | `{"status":"ok","reason":null,"summary":{"page_type":"SaaS e-…` (5887 chars) |
 
-**Failures are logged too.** This was the first production request, sent before the secrets had propagated. At that time the visual pass still ran on Workers AI, which timed out:
+**Failures are logged too**, with `status = error` and the error message. For example, an early visual-pass call (it then ran on Workers AI) that hit its time-box. The visual pass is optional: when it fails, the analysis goes on without visual notes and the result says so.
 
 | created_at | model | purpose | latency ms | status | error |
 |---|---|---|---|---|---|
 | 2026-12-02T17:02:24.729Z | `@cf/meta/llama-4-scout-17b-16e-instruct` | visual | 40000 | error | timed out after 40s |
-| 2026-12-02T17:02:24.767Z | `deepseek-v4.1-flash` | analysis | 0 | error | LLM_API_KEY is not configured |
-| 2026-12-02T17:02:24.768Z | `deepseek-v4.1-flash` | analysis | 0 | error | LLM_API_KEY is not configured |
-| 2026-12-02T17:02:24.768Z | `deepseek-v4.1-flash` | analysis | 0 | error | LLM_API_KEY is not configured |
 
 <!-- LOG-SAMPLE:END -->
 

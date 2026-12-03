@@ -55,7 +55,7 @@ export default function Lightbox({
 
   // Portal to <body>: an animated (transformed) ancestor would otherwise trap `position: fixed`.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex flex-col bg-zinc-950/85 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Full-page screenshot">
+    <div className="fixed inset-0 z-50 flex flex-col bg-black/90 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Full-page screenshot">
       <div className="flex items-center gap-3 px-4 py-3 text-white">
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => step(-1)} className="rounded-md p-1.5 hover:bg-white/10" aria-label="Previous issue">
@@ -68,11 +68,11 @@ export default function Lightbox({
         <div className="min-w-0 flex-1 text-sm">
           {issue ? (
             <span className="flex items-center gap-2">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-semibold">{issue.n}</span>
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-signal font-mono text-[11px] font-bold text-black">{issue.n}</span>
               <span className="truncate font-medium">{issue.title}</span>
             </span>
           ) : (
-            <span className="text-white/70">Full page · use ← → to step through the issues</span>
+            <span className="font-mono text-xs text-zinc-400">FULL PAGE · ← → to step through the issues · ESC to close</span>
           )}
         </div>
         <button type="button" onClick={onClose} className="rounded-md p-1.5 hover:bg-white/10" aria-label="Close">
@@ -86,7 +86,7 @@ export default function Lightbox({
           if (e.target === e.currentTarget) onClose();
         }}
       >
-        <div className="mx-auto overflow-hidden rounded-lg shadow-2xl" style={{ maxWidth: shot.width }}>
+        <div className="mx-auto overflow-hidden rounded-lg ring-1 ring-white/10" style={{ maxWidth: shot.width }}>
           <ShotCanvas
             shot={shot}
             issues={located}

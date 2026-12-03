@@ -1,4 +1,4 @@
-import { Lock, Maximize2 } from "lucide-react";
+import { Maximize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AnalysisResult } from "../../shared/schema";
 import ShotCanvas, { FOLD, locatedIssues } from "./ShotCanvas";
@@ -44,25 +44,23 @@ export default function Screenshot({
   })();
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
-      {/* Browser chrome */}
-      <div className="flex items-center gap-3 border-b border-zinc-200 bg-zinc-50 px-3 py-2">
+    <div className="overflow-hidden rounded-xl border border-white/10 bg-panel">
+      <div className="flex items-center gap-3 border-b border-white/10 px-3 py-2">
         <div className="flex gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-zinc-300" />
-          <span className="h-2.5 w-2.5 rounded-full bg-zinc-300" />
-          <span className="h-2.5 w-2.5 rounded-full bg-zinc-300" />
+          <span className="h-2 w-2 rounded-full bg-white/15" />
+          <span className="h-2 w-2 rounded-full bg-white/15" />
+          <span className="h-2 w-2 rounded-full bg-white/15" />
         </div>
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md bg-white px-2.5 py-1 text-xs text-zinc-500 ring-1 ring-zinc-200">
-          <Lock className="h-3 w-3 shrink-0 text-zinc-400" />
-          <span className="truncate">{host}</span>
+        <div className="min-w-0 flex-1 truncate rounded-md bg-black/50 px-2.5 py-1 font-mono text-[11px] text-zinc-400 ring-1 ring-white/[0.06]">
+          {host}
         </div>
-        <div className="flex shrink-0 rounded-md bg-zinc-200/70 p-0.5 text-xs font-medium">
+        <div className="flex shrink-0 rounded-md bg-black/50 p-0.5 font-mono text-[10px] ring-1 ring-white/[0.06]">
           {(["full", "first"] as const).map((v) => (
             <button
               key={v}
               type="button"
               onClick={() => setView(v)}
-              className={`rounded px-2 py-0.5 transition ${view === v ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-800"}`}
+              className={`rounded px-2 py-1 uppercase tracking-wider transition ${view === v ? "bg-white/10 text-white" : "text-zinc-500 hover:text-zinc-300"}`}
             >
               {v === "full" ? "Full page" : "First screen"}
             </button>
@@ -70,7 +68,7 @@ export default function Screenshot({
         </div>
       </div>
 
-      <div ref={scroller} className="thin-scroll max-h-[calc(100vh-14rem)] min-h-64 overflow-y-auto bg-zinc-100">
+      <div ref={scroller} className="thin-scroll max-h-[calc(100vh-13rem)] min-h-64 overflow-y-auto bg-black">
         <ShotCanvas
           shot={shot}
           issues={visible}
@@ -83,21 +81,21 @@ export default function Screenshot({
         />
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-zinc-200 px-4 py-2.5 text-xs text-zinc-500">
+      <div className="flex items-center justify-between gap-3 border-t border-white/10 px-4 py-2 font-mono text-[11px] text-zinc-500">
         <span>
-          <span className="font-medium text-zinc-700">
-            {located.length} of {result.issues.length}
+          <span className="text-signal">
+            {located.length}/{result.issues.length}
           </span>{" "}
-          issues located · rendered at {shot.width}px
+          issues located · {shot.width}px
           {view === "first" && " · what the vision pass saw"}
         </span>
         <button
           type="button"
           onClick={() => onExpand(highlight)}
-          className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-medium text-zinc-700 transition hover:bg-zinc-100"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-zinc-300 transition hover:bg-white/10 hover:text-white"
         >
-          <Maximize2 className="h-3.5 w-3.5" />
-          Expand
+          <Maximize2 className="h-3 w-3" />
+          EXPAND
         </button>
       </div>
     </div>

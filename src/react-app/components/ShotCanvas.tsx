@@ -38,10 +38,8 @@ const ShotCanvas = forwardRef<
         <img src={shot.data_url} alt={alt} draggable={false} className="block h-full w-full select-none" />
 
         {showFold && shot.height > FOLD && visH > FOLD && (
-          <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-indigo-500/70" style={{ top: pct(FOLD, shot.height) }}>
-            <span className="absolute right-2 top-1.5 rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-medium text-white shadow-sm">
-              Fold · end of first screen
-            </span>
+          <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-signal" style={{ top: pct(FOLD, shot.height) }}>
+            <span className="absolute right-2 top-1.5 rounded bg-black px-1.5 py-0.5 font-mono text-[10px] text-signal">FOLD · 800px</span>
           </div>
         )}
 
@@ -60,8 +58,8 @@ const ShotCanvas = forwardRef<
               aria-label={`Issue ${i.n}: ${i.title}`}
               className={`absolute rounded-[3px] transition-all duration-200 ${
                 on
-                  ? "z-20 ring-2 ring-indigo-500 shadow-[0_0_0_9999px_rgba(9,9,11,0.45)]"
-                  : `z-10 ring-[1.5px] ring-indigo-500/80 hover:bg-indigo-500/10 ${dimmed ? "opacity-0" : "bg-indigo-500/[0.04]"}`
+                  ? "z-20 ring-2 ring-signal shadow-[0_0_0_9999px_rgba(0,0,0,0.6)]"
+                  : `z-10 ring-2 ring-signal/90 shadow-[0_0_0_1px_rgba(0,0,0,0.5)] hover:bg-signal/10 ${dimmed ? "opacity-0" : ""}`
               }`}
               style={{
                 left: pct(Math.max(0, r.x), shot.width),
@@ -71,8 +69,8 @@ const ShotCanvas = forwardRef<
               }}
             >
               <span
-                className={`absolute -left-2.5 -top-2.5 flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold text-white shadow ring-2 ring-white transition ${
-                  on ? "scale-125 bg-indigo-600" : "bg-indigo-600"
+                className={`absolute -left-2.5 -top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-signal font-mono text-[11px] font-bold text-black shadow-[0_0_0_2px_rgba(0,0,0,0.85)] transition ${
+                  on ? "scale-125" : ""
                 }`}
               >
                 {i.n}

@@ -1,16 +1,16 @@
-import { Ban, Clock, FileQuestion, FileWarning, Link2Off, RotateCw, ServerCrash, ShieldAlert, Sparkles, WifiOff } from "lucide-react";
+import { RotateCw } from "lucide-react";
 import type { AnalysisFailure, FailureCode } from "../../shared/schema";
 
-const META: Record<FailureCode, { title: string; icon: typeof Ban }> = {
-  invalid_url: { title: "That URL can't be analyzed", icon: Link2Off },
-  unreachable: { title: "We couldn't reach this page", icon: WifiOff },
-  http_error: { title: "The page returned an error", icon: FileWarning },
-  blocked: { title: "The site blocked our visit", icon: ShieldAlert },
-  not_html: { title: "That's not a web page", icon: FileQuestion },
-  insufficient_content: { title: "Not enough content to analyze", icon: FileQuestion },
-  rate_limited: { title: "Slow down a little", icon: Clock },
-  llm_error: { title: "The AI analysis failed", icon: Sparkles },
-  internal_error: { title: "Something went wrong", icon: ServerCrash },
+const TITLES: Record<FailureCode, string> = {
+  invalid_url: "That URL can't be analyzed",
+  unreachable: "We couldn't reach this page",
+  http_error: "The page returned an error",
+  blocked: "The site blocked our visit",
+  not_html: "That's not a web page",
+  insufficient_content: "Not enough content to analyze",
+  rate_limited: "Slow down a little",
+  llm_error: "The AI analysis failed",
+  internal_error: "Something went wrong",
 };
 
 export default function ErrorState({
@@ -22,40 +22,42 @@ export default function ErrorState({
   onRetry?: () => void;
   onReset: () => void;
 }) {
-  const meta = META[error.code] ?? META.internal_error;
   const honest = error.code === "insufficient_content" || error.code === "blocked" || error.code === "not_html";
   const retryable = onRetry && (error.code === "llm_error" || error.code === "internal_error" || error.code === "unreachable");
-  const Icon = meta.icon;
 
   return (
-    <div className="animate-fade-in mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white p-6 text-center shadow-sm sm:p-10">
-      <span className={`mx-auto flex h-11 w-11 items-center justify-center rounded-full ${honest ? "bg-amber-50 text-amber-600" : "bg-rose-50 text-rose-600"}`}>
-        <Icon className="h-5 w-5" strokeWidth={1.75} />
-      </span>
-      <h2 className="mt-4 text-lg font-semibold tracking-tight">{meta.title}</h2>
-      <p className="mx-auto mt-2 max-w-md text-pretty text-sm leading-relaxed text-zinc-600">{error.message}</p>
-      {error.details && <p className="mx-auto mt-3 max-w-md break-words font-mono text-xs text-zinc-400">{error.details}</p>}
-      {honest && (
-        <p className="mx-auto mt-4 max-w-md text-xs text-zinc-400">
-          We only score pages we can actually read. We don't guess from a URL or a partial page.
-        </p>
-      )}
-      <div className="mt-6 flex justify-center gap-2">
-        {retryable && (
-          <button
-            onClick={onRetry}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700"
-          >
-            <RotateCw className="h-4 w-4" />
-            Try again
-          </button>
+    <div className="animate-fade-in mx-auto max-w-xl overflow-hidden rounded-xl border border-white/10 bg-panel">
+      <div className="flex items-center gap-2 border-b border-white/10 px-5 py-3 font-mono text-[11px]">
+        <span className={`h-1.5 w-1.5 rounded-full ${honest ? "bg-amber-400" : "bg-rose-500"}`} />
+        <span className={honest ? "text-amber-300" : "text-rose-400"}>{honest ? "REFUSED" : "FAILED"}</span>
+        <span className="text-zinc-600">· {error.code}</span>
+      </div>
+      <div className="p-6 sm:p-8">
+        <h2 className="font-display text-xl font-semibold tracking-tight text-white">{TITLES[error.code] ?? TITLES.internal_error}</h2>
+        <p className="mt-2 text-pretty text-sm leading-relaxed text-zinc-400">{error.message}</p>
+        {error.details && <p className="mt-3 break-words font-mono text-xs text-zinc-600">{error.details}</p>}
+        {honest && (
+          <p className="mt-4 border-l-2 border-signal/40 pl-3 text-sm text-zinc-400">
+            We only score pages we can actually read. We don't guess from a URL or a partial page.
+          </p>
         )}
-        <button
-          onClick={onReset}
-          className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-50"
-        >
-          Try another URL
-        </button>
+        <div className="mt-6 flex gap-2">
+          {retryable && (
+            <button
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-signal"
+            >
+              <RotateCw className="h-4 w-4" />
+              Try again
+            </button>
+          )}
+          <button
+            onClick={onReset}
+            className="rounded-lg border border-white/10 px-4 py-2 text-sm font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
+          >
+            Try another URL
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -59,7 +59,7 @@ export default function ElementCrop({
         e.stopPropagation();
         onExpand();
       }}
-      className="group/crop relative block w-full overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100 text-left"
+      className="group/crop relative block w-full overflow-hidden rounded-lg border border-white/10 bg-black text-left"
       style={{ aspectRatio: `${c.w} / ${c.h}` }}
       aria-label={`Show issue ${issue.n} on the full page`}
     >
@@ -76,11 +76,11 @@ export default function ElementCrop({
           top: pct(-c.y, c.h),
         }}
       />
-      <span className="pointer-events-none absolute rounded-[3px] ring-2 ring-indigo-600 ring-offset-1 ring-offset-white/60" style={box} />
-      <span className="pointer-events-none absolute inset-0 bg-zinc-950/0 transition group-hover/crop:bg-zinc-950/5" />
-      <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md bg-white/90 px-2 py-1 text-[11px] font-medium text-zinc-700 opacity-0 shadow-sm ring-1 ring-zinc-200 transition group-hover/crop:opacity-100">
+      <span className="pointer-events-none absolute rounded-[3px] ring-2 ring-signal shadow-[0_0_0_1px_rgba(0,0,0,0.6)]" style={box} />
+      <span className="pointer-events-none absolute inset-0 bg-black/0 transition group-hover/crop:bg-black/10" />
+      <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md bg-black/85 px-2 py-1 font-mono text-[10px] text-zinc-200 opacity-0 ring-1 ring-white/15 transition group-hover/crop:opacity-100">
         <Maximize2 className="h-3 w-3" />
-        View on page
+        VIEW ON PAGE
       </span>
     </button>
   );
