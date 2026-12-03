@@ -1,21 +1,21 @@
 /** Saved analyses (also shown in the README). Opening one loads it from D1 and doesn't re-run anything. */
 export const EXAMPLES = [
   {
-    label: "LINGsCARS",
-    host: "lingscars.com",
-    note: "Loud car-leasing site. Clear offer and real reviews, buried under clutter.",
-    id: "14ed2bc6-6fa6-48b8-a00a-d689ba94caa7",
-    score: 59,
-    thumb: "/media/thumb-lingscars.webp",
-    mode: "Browser + vision",
-  },
-  {
     label: "Shopify free trial",
     host: "shopify.com/free-trial",
     note: "Focused SaaS sign-up. One form, few exits, almost no proof near it.",
     id: "d1fa376a-6d8c-4066-8609-d72c8d366e2f",
     score: 62,
     thumb: "/media/thumb-shopify.webp",
+    mode: "Browser + vision",
+  },
+  {
+    label: "Barker Beds",
+    host: "bigbarker.com",
+    note: "Direct-to-consumer dog beds. Strong offer and proof; the funnel splits between quiz and shop.",
+    id: "73301fbf-b8d1-400f-a061-dc4a3128c14e",
+    score: 76,
+    thumb: "/media/thumb-bigbarker.webp",
     mode: "Browser + vision",
   },
   {

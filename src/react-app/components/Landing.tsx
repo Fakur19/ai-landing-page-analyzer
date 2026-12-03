@@ -37,7 +37,7 @@ export default function Landing({ onSubmit, onExample }: { onSubmit: (url: strin
         <div className="relative mx-auto mt-16 max-w-6xl px-4 sm:mt-20">
           <ScanHero />
           <p className="text-center font-mono text-[11px] text-zinc-600">
-            A real result: lingscars.com as the analyzer rendered it, with 2 of the 5 issues it found.
+            Real results from saved analyses, each page as the analyzer rendered it, with 2 of the 5 issues it found.
           </p>
         </div>
       </section>

@@ -27,6 +27,13 @@ const SCROLL_SCRIPT = `(async () => {
 })()`;
 
 // Remove fixed cookie/consent overlays so they don't cover the screenshot or pollute the text.
+const FREEZE_ANIMATIONS_SCRIPT = `(() => {
+  const s = document.createElement("style");
+  s.textContent = "*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important}";
+  document.head.appendChild(s);
+  return true;
+})()`;
+
 const DISMISS_OVERLAYS_SCRIPT = `(() => {
   const re = /cookie|consent|gdpr|onetrust|cookiebot|usercentrics|cc-window|trustarc/i;
   for (const el of Array.from(document.querySelectorAll('body *'))) {
@@ -100,6 +107,10 @@ export async function renderWithBrowser(env: Env, url: URL): Promise<RenderedPag
     const finalUrl = page.url();
 
     const viewportJpegBase64 = (await page.screenshot({ type: "jpeg", quality: 70, encoding: "base64" })) as string;
+    // A beyond-viewport capture briefly resizes the page, which restarts entrance animations on some
+    // themes (e.g. a Shopify slideshow hid its hero text). Finish every animation/transition instantly
+    // so the full-page shot shows the settled page, like the viewport shot above.
+    await page.evaluate(FREEZE_ANIMATIONS_SCRIPT).catch(() => {});
     const fullHeight = Math.min(Math.max(docHeight, VIEWPORT.height), MAX_FULL_HEIGHT);
     let fullJpegBase64 = viewportJpegBase64;
     const fullShot = async (quality: number) =>

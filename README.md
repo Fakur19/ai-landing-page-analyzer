@@ -34,29 +34,29 @@ Paste the URL of a landing page and get a conversion review: an overall **score*
 <!-- TEST-PAGES:START -->
 | Page | Score | Samples | Mode | Main findings |
 |---|---|---|---|---|
+| [Barker Beds](https://bigbarker.com/) | **76** (Good) | 76 · 76 · 74 | browser | Clinical/science claim lacks on-screen substantiation above the fold; Vet endorsement cut off at bottom edge of first screen; Competing CTA in announcement bar dilutes primary action |
 | [Shopify free trial](https://www.shopify.com/free-trial) | **62** (Needs work) | 58 · 62 · 61 | browser | Headline doesn't explain what Shopify is or what the visitor gets; Trial discount figure is unexplained and looks like a bait-and-switch; No trust signals near the email signup form |
-| [LINGsCARS](https://www.lingscars.com/) | **59** (Needs work) | 59 · 57 · 61 | browser | Hero CTA does not explain what happens after clicking; No trust proof near the top CTA or deal prices; Why-choose copy uses claims without proof or numbers |
 | [Pinhome – AC cleaning, Jakarta Barat](https://www.pinhome.id/pinhome-home-service/service-cuci-ac/jakarta-barat) | **57** (Needs work) | 58 · 53 · 58 | static | No booking CTA in the main page flow — ordering requires leaving the site to download an app; Header navigation and property CTAs compete with the AC service offer; No prices shown for any AC service |
+
+### Barker Beds: 76/100
+
+A direct-to-consumer brand selling orthopedic beds for large dogs: one hero, one "Shop all beds" button, lots of proof further down. [Open the live result](https://ai-landing-page-analyzer.slimshady-works.workers.dev/?id=73301fbf-b8d1-400f-a061-dc4a3128c14e).
+
+Breakdown: Clarity of offer 8/10, Call to action 8/10, Trust & proof 7/10, Specific, benefit-led copy 8/10, Low friction & focus 6/10, Visual hierarchy 8/10.
+
+[![Barker Beds result (top of the page; click for the full-page screenshot)](docs/screenshots/bigbarker-preview.png)](docs/screenshots/bigbarker.png)
+
+<sub>Top of the result page. [Full-page screenshot](docs/screenshots/bigbarker.png).</sub>
 
 ### Shopify free trial: 62/100
 
-A focused SaaS sign-up page: one email form, very few exits. Expected to score best. [Open the live result](https://ai-landing-page-analyzer.slimshady-works.workers.dev/?id=d1fa376a-6d8c-4066-8609-d72c8d366e2f).
+A focused SaaS sign-up page: one email form, very few exits. [Open the live result](https://ai-landing-page-analyzer.slimshady-works.workers.dev/?id=d1fa376a-6d8c-4066-8609-d72c8d366e2f).
 
 Breakdown: Clarity of offer 6/10, Call to action 7/10, Trust & proof 4/10, Specific, benefit-led copy 6/10, Low friction & focus 8/10, Visual hierarchy 6/10.
 
 [![Shopify free trial result (top of the page; click for the full-page screenshot)](docs/screenshots/shopify-preview.png)](docs/screenshots/shopify.png)
 
 <sub>Top of the result page. [Full-page screenshot](docs/screenshots/shopify.png).</sub>
-
-### LINGsCARS: 59/100
-
-A famously loud UK car-leasing site: carousel, many deals, busy design. [Open the live result](https://ai-landing-page-analyzer.slimshady-works.workers.dev/?id=14ed2bc6-6fa6-48b8-a00a-d689ba94caa7).
-
-Breakdown: Clarity of offer 6/10, Call to action 6/10, Trust & proof 6/10, Specific, benefit-led copy 6/10, Low friction & focus 6/10, Visual hierarchy 5/10.
-
-[![LINGsCARS result (top of the page; click for the full-page screenshot)](docs/screenshots/lingscars-preview.png)](docs/screenshots/lingscars.png)
-
-<sub>Top of the result page. [Full-page screenshot](docs/screenshots/lingscars.png).</sub>
 
 ### Pinhome – AC cleaning, Jakarta Barat: 57/100
 
@@ -68,9 +68,9 @@ Breakdown: Clarity of offer 7/10, Call to action 4/10, Trust & proof 8/10, Speci
 
 <sub>Top of the result page. [Full-page screenshot](docs/screenshots/pinhome.png).</sub>
 
-**Reading the results.** The spread is narrower than one might expect (≈57–62), and that is a finding in itself:
+**Reading the results.** The three pages land in different bands, for different reasons:
+- Barker Beds is the strongest (76). The offer is clear and the proof is real (a named vet quote, a 10-year warranty, 10,355 five-star reviews). It loses points on focus: the quiz in the announcement bar competes with "Shop all beds", and the "clinically proved" claim isn't backed up on the first screen.
 - Shopify's trial page is focused (friction 8/10, CTA 7/10). It loses points because it has almost no proof near the form and a headline that doesn't say what you get.
-- LINGsCARS looks chaotic, but its text actually has a clear offer, prices and a 5.0 Feefo rating with 250 reviews. That is why it lands in the middle rather than at the bottom. Its issues are about the CTA wording and the clutter.
 - Pinhome is the weakest where it matters for ad traffic: call to action 4/10 and friction 3/10.
 
 Results were captured on 2026-12-03 from the deployed app (`prompt_version` v6). Scores vary by about ±3 between runs (see "How the score is decided").
@@ -101,7 +101,7 @@ Results were captured on 2026-12-03 from the deployed app (`prompt_version` v6).
 2. **Render** (`render.ts`): the page is opened at 1280×800 in Cloudflare Browser Rendering. The renderer waits for network idle, scrolls through the page once to trigger lazy content, and removes fixed cookie/consent overlays. Then a script runs in the page:
    - It stamps every element with its position (`data-lpa-rect`) and marks invisible ones (`data-lpa-hidden`).
    - It copies text out of iframes (including cross-origin ones, such as a Feefo review widget) and out of shadow DOM, because neither is part of `page.content()`.
-   - It takes two screenshots: the first screen (for the vision model) and the full page, capped at 5000 px (for the UI; JPEG quality 72, dropping to 50 if the file wouldn't fit in a D1 row).
+   - It takes two screenshots: the first screen (for the vision model) and the full page, capped at 5000 px (for the UI; JPEG quality 72, dropping to 50 if the file wouldn't fit in a D1 row). Before the full-page shot, entrance animations are finished instantly: the capture briefly resizes the page, and some themes restart their animations, which once hid a hero headline.
 
    If the browser is unavailable, the app falls back to a plain `fetch` of the HTML and says so in the result.
 3. **Extract** (`extract.ts`): the HTML becomes an ordered **page model**. Each meaningful element gets an ID (`E1…En`), a type, its exact visible text, and its position:
@@ -149,9 +149,9 @@ Results were captured on 2026-12-03 from the deployed app (`prompt_version` v6).
 - **Reasoning ("thinking") mode is off, based on a measurement.** On the same stored inputs, `reasoning_effort: "high"` was 2–3× slower, used about 3× the output tokens, scored 4–8 points lower and was less consistent, with the same 100% grounding rate.
 
 <details>
-<summary>Measurement: three test pages × 5 samples, default vs. <code>reasoning_effort: "high"</code></summary>
+<summary>Measurement: three pages × 5 samples, default vs. <code>reasoning_effort: "high"</code></summary>
 
-The exact analysis inputs stored in `llm_calls` were replayed.
+The exact analysis inputs stored in `llm_calls` were replayed. LINGsCARS was an earlier test page; it was replaced in the results above because lingscars.com blocks visitors from some regions (including Indonesia). Replaying its stored input doesn't need the live site.
 
 | Page | Setting | Scores (5 samples) | Spread | Latency (median) | Output tokens (median) | Quotes found on page |
 |---|---|---|---|---|---|---|
@@ -486,7 +486,7 @@ Reply with ONLY one JSON object with EXACTLY this structure (no other keys, no m
 
 - **Browser Rendering quota.** On the Workers Free plan, headless browser time is limited per day. When it runs out, the app falls back to raw HTML. That fallback has no screenshot and no visual pass, and it fails on sites that block non-browser clients; the result says which mode was used.
 - **Latency.** An analysis takes about 25–50 s: rendering takes 10–30 s, the visual pass about 5 s, and the analysis samples about 10 s (in parallel). Progress is streamed so the wait is visible.
-- **Some sites block headless browsers** (Pinhome answers HTTP 403) but allow plain requests; others do the opposite (LINGsCARS blocks plain requests). Using the browser first with a fetch fallback covers both, but a site that blocks both can't be analyzed, and the app says so.
+- **Some sites block headless browsers** (Pinhome answers HTTP 403) but allow plain requests; others block plain requests but let a real browser through. Using the browser first with a fetch fallback covers both, but a site that blocks both can't be analyzed, and the app says so.
 - **Static fallback reads HTML without CSS.** Text that is normally hidden (rotating headlines, inactive tabs, carousel slides) can show up merged. The prompt tells the model not to report that as an issue, but static-mode results are clearly less reliable than browser-mode ones.
 - **Desktop only.** Positions and the fold are measured at 1280×800. A mobile pass (390×844) would be the natural next step, since most ad traffic is mobile.
 - **One page, as an anonymous first-time visitor.** The app doesn't log in, doesn't fill forms, and doesn't follow the CTA.

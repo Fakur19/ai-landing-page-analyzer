@@ -1,30 +1,98 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * The hero visual is a real result, not an illustration: the first screen of lingscars.com as the
- * analyzer rendered it, with two of the issues it found there (rects come from the saved analysis).
- * A scan line sweeps down; above it the page shows in colour, below it as an ordered-dither pixel
- * field, and each finding is pinned as the scan passes it.
+ * The hero visual is made of real results, not illustrations: the first screen of three saved
+ * analyses, each as the analyzer rendered it, with two of the issues it found there (rects come
+ * from the saved analysis). A scan line sweeps down; above it the page shows in colour, below it as
+ * an ordered-dither pixel field, and each finding is pinned as the scan passes it. Then the next
+ * page is scanned.
  */
 const W = 1280;
 const H = 800;
-const IMAGE = "/media/hero-lingscars.webp";
-const MARKERS = [
+
+type Marker = {
+  n: number;
+  rect: { x: number; y: number; w: number; h: number };
+  severity: string;
+  criterion: string;
+  title: string;
+  /** Where the caption sits, in screenshot pixels (kept off the element itself). */
+  label: { left: number; top: number };
+};
+type Slide = { host: string; image: string; score: number; issues: number; markers: Marker[] };
+
+const SLIDES: Slide[] = [
   {
-    n: 1,
-    rect: { x: 806, y: 168, w: 406, h: 575 },
-    severity: "High",
-    criterion: "Call to action",
-    title: "“Get deals” doesn’t say what happens after the click",
-    side: "left" as const,
+    host: "shopify.com/free-trial",
+    image: "/media/hero-shopify.webp",
+    score: 62,
+    issues: 5,
+    markers: [
+      {
+        n: 1,
+        rect: { x: 434, y: 291, w: 413, h: 100 },
+        severity: "High",
+        criterion: "Clarity of offer",
+        title: "The headline doesn’t say what Shopify is or what you get",
+        label: { left: 30, top: 300 },
+      },
+      {
+        n: 3,
+        rect: { x: 432, y: 490, w: 437, h: 36 },
+        severity: "High",
+        criterion: "Trust & proof",
+        title: "No trust signals next to the email sign-up form",
+        label: { left: 890, top: 470 },
+      },
+    ],
   },
   {
-    n: 2,
-    rect: { x: 190, y: 779, w: 900, h: 21 },
-    severity: "High",
-    criterion: "Trust & proof",
-    title: "The 5.0 Feefo rating sits below the fold, far from the form",
-    side: "above" as const,
+    host: "bigbarker.com",
+    image: "/media/hero-bigbarker.webp",
+    score: 76,
+    issues: 5,
+    markers: [
+      {
+        n: 1,
+        rect: { x: 51, y: 208, w: 521, h: 16 },
+        severity: "High",
+        criterion: "Trust & proof",
+        title: "“Clinically proved” is claimed, but nothing on the first screen backs it up",
+        label: { left: 51, top: 486 },
+      },
+      {
+        n: 3,
+        rect: { x: 326, y: 10, w: 629, h: 20 },
+        severity: "Medium",
+        criterion: "Call to action",
+        title: "The quiz in the announcement bar competes with “Shop all beds”",
+        label: { left: 862, top: 104 },
+      },
+    ],
+  },
+  {
+    host: "bugareka.netlify.app",
+    image: "/media/hero-bugareka.webp",
+    score: 62,
+    issues: 5,
+    markers: [
+      {
+        n: 3,
+        rect: { x: 424, y: 417, w: 217, h: 54 },
+        severity: "Medium",
+        criterion: "Call to action",
+        title: "“Jadwalkan Demo” isn’t backed by any value or risk reducer",
+        label: { left: 24, top: 500 },
+      },
+      {
+        n: 4,
+        rect: { x: 1084, y: 14, w: 172, h: 40 },
+        severity: "Medium",
+        criterion: "Call to action",
+        title: "“Konsultasi Gratis” in the header competes with the demo CTA",
+        label: { left: 872, top: 70 },
+      },
+    ],
   },
 ];
 
@@ -37,52 +105,78 @@ const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) =>
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Ordered-dither rendering of a screenshot, drawn once per slide onto its own canvas. */
+function ditherOf(img: HTMLImageElement) {
+  const cell = 5;
+  const gw = W / cell;
+  const gh = H / cell;
+  const off = document.createElement("canvas");
+  off.width = gw;
+  off.height = gh;
+  const octx = off.getContext("2d", { willReadFrequently: true })!;
+  octx.drawImage(img, 0, 0, gw, gh);
+  const px = octx.getImageData(0, 0, gw, gh).data;
+  const out = document.createElement("canvas");
+  out.width = W;
+  out.height = H;
+  const ctx = out.getContext("2d")!;
+  for (let y = 0; y < gh; y++) {
+    for (let x = 0; x < gw; x++) {
+      const i = (y * gw + x) * 4;
+      const lum = (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+      const v = Math.min(1, Math.max(0, (lum - 0.12) * 1.25));
+      if (v <= BAYER4[(y % 4) * 4 + (x % 4)]) continue;
+      ctx.fillStyle = v > 0.72 ? "rgba(205,250,80,0.72)" : v > 0.45 ? "rgba(205,250,80,0.4)" : "rgba(161,161,170,0.28)";
+      ctx.fillRect(x * cell, y * cell, cell - 1, cell - 1);
+    }
+  }
+  return out;
+}
 
 export default function ScanHero() {
   const dither = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const [scan, setScan] = useState(() => (matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0)); // 0..1 scan line position
+  const cache = useRef<Record<number, HTMLCanvasElement>>({});
+  const clock = useRef(0); // ms into the current slide's cycle
+  const [idx, setIdx] = useState(0);
+  const [ready, setReady] = useState(0); // bumps when a slide's dither canvas is built
+  const [scan, setScan] = useState(() => (reducedMotion() ? 1 : 0)); // 0..1 scan line position
   const [reveal, setReveal] = useState(1); // opacity of the colour layer (fades during rewind)
+  const [progress, setProgress] = useState(0); // 0..1 through the current slide
   const [running, setRunning] = useState(false);
+  const slide = SLIDES[idx];
 
-  // Ordered-dither rendering of the screenshot, drawn once.
+  // Load every screenshot up front (no flash when switching) and build its dither field.
   useEffect(() => {
-    const img = new Image();
-    img.src = IMAGE;
-    img.onload = () => {
-      const cell = 5;
-      const gw = W / cell;
-      const gh = H / cell;
-      const off = document.createElement("canvas");
-      off.width = gw;
-      off.height = gh;
-      const octx = off.getContext("2d", { willReadFrequently: true })!;
-      octx.drawImage(img, 0, 0, gw, gh);
-      const px = octx.getImageData(0, 0, gw, gh).data;
-      const c = dither.current;
-      if (!c) return;
-      const ctx = c.getContext("2d")!;
-      ctx.clearRect(0, 0, W, H);
-      for (let y = 0; y < gh; y++) {
-        for (let x = 0; x < gw; x++) {
-          const i = (y * gw + x) * 4;
-          const lum = (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
-          const v = Math.min(1, Math.max(0, (lum - 0.12) * 1.25));
-          if (v <= BAYER4[(y % 4) * 4 + (x % 4)]) continue;
-          ctx.fillStyle = v > 0.72 ? "rgba(205,250,80,0.72)" : v > 0.45 ? "rgba(205,250,80,0.4)" : "rgba(161,161,170,0.28)";
-          ctx.fillRect(x * cell, y * cell, cell - 1, cell - 1);
-        }
-      }
-    };
+    SLIDES.forEach((s, i) => {
+      const img = new Image();
+      img.src = s.image;
+      img.onload = () => {
+        cache.current[i] = ditherOf(img);
+        setReady((r) => r + 1);
+      };
+    });
   }, []);
 
-  // Scan loop (only while visible; a static, fully revealed frame for reduced motion).
   useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const c = dither.current;
+    const src = cache.current[idx];
+    if (!c) return;
+    const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, W, H);
+    if (src) ctx.drawImage(src, 0, 0);
+  }, [idx, ready]);
+
+  // Scan loop: advances only while the hero is on screen; reduced motion shows a static, fully
+  // revealed frame and switches pages only on click.
+  useEffect(() => {
+    if (reducedMotion()) return;
     const el = frame.current;
     if (!el) return;
     let raf = 0;
-    let start = 0;
+    let last = 0;
     let visible = true;
     const io = new IntersectionObserver(([e]) => {
       visible = e.isIntersecting;
@@ -90,9 +184,16 @@ export default function ScanHero() {
     io.observe(el);
     setRunning(true);
     const tick = (now: number) => {
-      if (!start) start = now;
+      const dt = last ? Math.min(now - last, 100) : 0;
+      last = now;
       if (visible) {
-        const t = (now - start) % CYCLE;
+        clock.current += dt;
+        if (clock.current >= CYCLE) {
+          clock.current -= CYCLE;
+          setIdx((i) => (i + 1) % SLIDES.length);
+        }
+        const t = clock.current;
+        setProgress(t / CYCLE);
         if (t < SCAN_MS) {
           setScan(ease(t / SCAN_MS));
           setReveal(1);
@@ -113,14 +214,43 @@ export default function ScanHero() {
     };
   }, []);
 
+  const pick = (i: number) => {
+    clock.current = 0;
+    setIdx(i);
+    if (!reducedMotion()) {
+      setScan(0);
+      setReveal(1);
+      setProgress(0);
+    }
+  };
+
   const scanY = scan * H;
   const rewinding = reveal < 1;
   const scanning = running && scan < 1;
-  const shown = MARKERS.filter((m) => !rewinding && scanY >= m.rect.y + Math.min(m.rect.h, 40));
-  const status = scanning ? `SCANNING ${String(Math.round(scan * 100)).padStart(2, "0")}%` : "59/100 · 5 ISSUES";
+  const shown = slide.markers.filter((m) => !rewinding && scanY >= m.rect.y + Math.min(m.rect.h, 40));
+  const status = scanning ? `SCANNING ${String(Math.round(scan * 100)).padStart(2, "0")}%` : `${slide.score}/100 · ${slide.issues} ISSUES`;
 
   return (
     <figure className="relative isolate mb-32">
+      {/* Page tabs: which saved result is on screen; click to jump */}
+      <div className="mb-3 flex flex-wrap justify-center gap-2" role="tablist" aria-label="Saved results shown in the preview">
+        {SLIDES.map((s, i) => (
+          <button
+            key={s.host}
+            type="button"
+            role="tab"
+            aria-selected={i === idx}
+            onClick={() => pick(i)}
+            className={`relative overflow-hidden rounded-md border px-3 py-1.5 font-mono text-[11px] transition ${
+              i === idx ? "border-signal/40 bg-signal/[0.06] text-zinc-100" : "border-white/10 text-zinc-500 hover:border-white/20 hover:text-zinc-300"
+            }`}
+          >
+            {s.host} <span className={i === idx ? "text-signal" : "text-zinc-600"}>{s.score}</span>
+            {i === idx && running && <span className="absolute bottom-0 left-0 h-px bg-signal" style={{ width: `${progress * 100}%` }} />}
+          </button>
+        ))}
+      </div>
+
       <div ref={frame} className="relative overflow-hidden rounded-xl border border-white/10 bg-black shadow-[0_40px_120px_-40px_rgba(205,250,80,0.25)]">
         {/* Window bar */}
         <div className="flex items-center gap-3 border-b border-white/10 bg-panel px-4 py-2.5 font-mono text-[11px] text-zinc-500">
@@ -129,7 +259,7 @@ export default function ScanHero() {
             <span className="h-2 w-2 rounded-full bg-white/15" />
             <span className="h-2 w-2 rounded-full bg-white/15" />
           </div>
-          <span className="min-w-0 truncate text-zinc-400">lingscars.com</span>
+          <span className="min-w-0 truncate text-zinc-400">{slide.host}</span>
           <span className="hidden text-zinc-600 sm:inline">1280×800 · first screen</span>
           <span className="ml-auto flex shrink-0 items-center gap-2 tabular-nums">
             <span className={`h-1.5 w-1.5 rounded-full ${scanning ? "animate-blink bg-signal" : "bg-signal"}`} />
@@ -143,8 +273,9 @@ export default function ScanHero() {
         <div className="relative" style={{ aspectRatio: `${W} / ${H}` }}>
           <canvas ref={dither} width={W} height={H} className="absolute inset-0 h-full w-full" aria-hidden="true" />
           <img
-            src={IMAGE}
-            alt="The first screen of lingscars.com as rendered by the analyzer, with two findings marked"
+            key={slide.image}
+            src={slide.image}
+            alt={`The first screen of ${slide.host} as rendered by the analyzer, with two findings marked`}
             className="absolute inset-0 h-full w-full"
             style={{ clipPath: `inset(0 0 ${100 - scan * 100}% 0)`, opacity: reveal }}
           />
@@ -157,10 +288,10 @@ export default function ScanHero() {
             </div>
           )}
 
-          {MARKERS.map((m) => {
+          {slide.markers.map((m) => {
             const on = shown.includes(m);
             return (
-              <div key={m.n} className={`pointer-events-none absolute transition-opacity duration-500 ${on ? "opacity-100" : "opacity-0"}`} style={{ inset: 0 }}>
+              <div key={`${idx}-${m.n}`} className={`pointer-events-none absolute transition-opacity duration-500 ${on ? "opacity-100" : "opacity-0"}`} style={{ inset: 0 }}>
                 <div
                   className="absolute rounded-[3px] ring-2 ring-signal shadow-[0_0_0_1px_rgba(0,0,0,0.4)]"
                   style={{ left: pct(m.rect.x, W), top: pct(m.rect.y, H), width: pct(m.rect.w, W), height: pct(m.rect.h, H) }}
@@ -171,11 +302,7 @@ export default function ScanHero() {
                 </div>
                 <div
                   className={`absolute hidden w-[30%] rounded-lg border border-signal/30 bg-black/85 p-3 backdrop-blur-sm transition-transform duration-500 md:block ${on ? "translate-y-0" : "translate-y-2"}`}
-                  style={
-                    m.side === "left"
-                      ? { right: pct(W - m.rect.x + 20, W), top: pct(m.rect.y + 40, H) }
-                      : { left: pct(m.rect.x, W), bottom: pct(H - m.rect.y + 22, H) }
-                  }
+                  style={{ left: pct(m.label.left, W), top: pct(m.label.top, H) }}
                 >
                   <div className="font-mono text-[10px] uppercase tracking-wider text-signal">
                     {String(m.n).padStart(2, "0")} · {m.severity} · {m.criterion}
