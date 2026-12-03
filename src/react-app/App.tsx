@@ -1,33 +1,41 @@
+import { ArrowRight, Calculator, Eye, FileSearch, Globe, ScanSearch } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { AnalysisFailure, AnalysisResult } from "../shared/schema";
+import type { AnalysisFailure, AnalysisResult, ProgressStep } from "../shared/schema";
 import { analyze, loadAnalysis } from "./api";
 import ErrorState from "./components/ErrorState";
-import Progress from "./components/Progress";
+import { EXAMPLES, REPO_URL } from "./components/examples";
+import Progress, { type ProgressEntry } from "./components/Progress";
 import Results from "./components/Results";
 import UrlForm from "./components/UrlForm";
 
 type State =
   | { kind: "idle" }
-  | { kind: "loading"; url: string; messages: string[] }
+  | { kind: "loading"; url: string; entries: ProgressEntry[]; startedAt: number }
+  | { kind: "loading-saved" }
   | { kind: "done"; result: AnalysisResult }
   | { kind: "error"; url: string; error: AnalysisFailure };
 
 export default function App() {
   const [state, setState] = useState<State>({ kind: "idle" });
 
+  const openSaved = (id: string) => {
+    setState({ kind: "loading-saved" });
+    history.replaceState(null, "", `/?id=${id}`);
+    loadAnalysis(id).then((o) => setState(o.ok ? { kind: "done", result: o.result } : { kind: "error", url: "", error: o.error }));
+  };
+
   // Shareable links: /?id=<analysis id>
   useEffect(() => {
     const id = new URLSearchParams(location.search).get("id");
-    if (!id) return;
-    setState({ kind: "loading", url: "", messages: ["Loading saved analysis…"] });
-    loadAnalysis(id).then((o) => setState(o.ok ? { kind: "done", result: o.result } : { kind: "error", url: "", error: o.error }));
+    if (id) openSaved(id);
   }, []);
 
   const run = async (url: string, fresh = false) => {
-    setState({ kind: "loading", url, messages: [] });
+    setState({ kind: "loading", url, entries: [], startedAt: Date.now() });
     history.replaceState(null, "", "/");
-    const outcome = await analyze(url, fresh, (m) =>
-      setState((s) => (s.kind === "loading" ? { ...s, messages: [...s.messages, m] } : s)),
+    window.scrollTo({ top: 0 });
+    const outcome = await analyze(url, fresh, (step: ProgressStep, message: string) =>
+      setState((s) => (s.kind === "loading" ? { ...s, entries: [...s.entries, { step, message }] } : s)),
     );
     if (outcome.ok) {
       setState({ kind: "done", result: outcome.result });
@@ -37,56 +45,142 @@ export default function App() {
     }
   };
 
-  const busy = state.kind === "loading";
-  const currentUrl = state.kind === "done" ? state.result.url : state.kind === "idle" ? "" : state.url;
+  const reset = () => {
+    setState({ kind: "idle" });
+    history.replaceState(null, "", "/");
+  };
+
+  const busy = state.kind === "loading" || state.kind === "loading-saved";
+  const currentUrl = state.kind === "done" ? state.result.url : state.kind === "loading" || state.kind === "error" ? state.url : "";
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-4">
-          <img src="/favicon.svg" alt="" className="h-8 w-8" />
-          <div>
-            <h1 className="text-lg font-semibold leading-tight">Landing Page Analyzer</h1>
-            <p className="text-sm text-slate-500">AI conversion review for pages that receive paid-ad traffic</p>
-          </div>
+    <div className="flex min-h-screen flex-col">
+      <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/85 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
+          <button onClick={reset} className="flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-indigo-500">
+            <img src="/favicon.svg" alt="" className="h-6 w-6" />
+            <span className="text-sm font-semibold tracking-tight">Landing Page Analyzer</span>
+          </button>
+          <a
+            href={REPO_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900"
+          >
+            <GithubMark className="h-4 w-4" />
+            <span className="hidden sm:inline">Source</span>
+          </a>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8">
-        <UrlForm key={currentUrl} initialUrl={currentUrl} busy={busy} onSubmit={(u) => run(u)} />
-
-        <div className="mt-8">
-          {state.kind === "idle" && <Intro />}
-          {state.kind === "loading" && <Progress messages={state.messages} />}
-          {state.kind === "error" && <ErrorState error={state.error} onRetry={state.url ? () => run(state.url, true) : undefined} />}
-          {state.kind === "done" && <Results result={state.result} onRefresh={() => run(state.result.url, true)} />}
-        </div>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6">
+        {state.kind === "idle" ? (
+          <Hero onSubmit={(u) => run(u)} onExample={openSaved} />
+        ) : (
+          <>
+            <div className="mx-auto max-w-3xl pt-8">
+              <UrlForm key={currentUrl} initialUrl={currentUrl} busy={busy} onSubmit={(u) => run(u)} />
+            </div>
+            <div className="py-8">
+              {state.kind === "loading" && <Progress url={state.url} entries={state.entries} startedAt={state.startedAt} />}
+              {state.kind === "loading-saved" && <SavedSkeleton />}
+              {state.kind === "error" && (
+                <ErrorState error={state.error} onRetry={state.url ? () => run(state.url, true) : undefined} onReset={reset} />
+              )}
+              {state.kind === "done" && <Results result={state.result} onRefresh={() => run(state.result.url, true)} />}
+            </div>
+          </>
+        )}
       </main>
 
-      <footer className="mx-auto max-w-6xl px-4 pb-10 text-xs text-slate-400">
-        Findings are generated by an LLM and verified against the page text. Scores are a heuristic, not a guarantee of conversion performance.
+      <footer className="border-t border-zinc-200/80">
+        <div className="mx-auto max-w-7xl px-4 py-6 text-xs leading-relaxed text-zinc-400 sm:px-6">
+          Findings are generated by an LLM and every quoted element is checked against the page text. The score is a heuristic, not a
+          guarantee of conversion performance.
+        </div>
       </footer>
     </div>
   );
 }
 
-function Intro() {
+function Hero({ onSubmit, onExample }: { onSubmit: (url: string) => void; onExample: (id: string) => void }) {
   const steps = [
-    ["Render", "The page is opened in a real headless browser, so JavaScript-built pages work and element positions are measured."],
-    ["Read", "Headings, copy, CTAs, forms and proof are extracted into a structured outline with element IDs."],
-    ["Look", "A vision model reviews the first screen (above the fold) for hierarchy and CTA visibility."],
-    ["Judge", "The LLM scores 6 conversion criteria and lists 3–5 issues; every quoted element is checked against the page."],
+    { icon: Globe, title: "Render", text: "Opens the page in a real headless browser and measures where every element sits." },
+    { icon: FileSearch, title: "Read", text: "Extracts headings, copy, CTAs, forms and proof into an outline with element IDs." },
+    { icon: Eye, title: "Look", text: "A vision pass reviews the first screen for hierarchy and CTA visibility." },
+    { icon: ScanSearch, title: "Judge", text: "Scores 6 criteria and lists 3–5 issues. Every quote is verified on the page." },
   ];
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {steps.map(([t, d], i) => (
-        <div key={t} className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
-            {i + 1}. {t}
-          </div>
-          <p className="mt-2 text-sm text-slate-600">{d}</p>
+    <div className="animate-fade-in pb-16 pt-16 sm:pt-24">
+      <div className="mx-auto max-w-3xl text-center">
+        <p className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-medium text-zinc-600">
+          <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+          Conversion review for paid-ad landing pages
+        </p>
+        <h1 className="text-balance text-4xl font-semibold tracking-tight text-zinc-950 sm:text-5xl">
+          See what's holding your landing page back
+        </h1>
+        <p className="mx-auto mt-4 max-w-xl text-pretty text-base text-zinc-500 sm:text-lg">
+          Paste a URL. Get a score, a short summary, and the specific parts of the page to fix, with the reason and a better version.
+        </p>
+        <div className="mt-8">
+          <UrlForm initialUrl="" busy={false} onSubmit={onSubmit} large />
         </div>
-      ))}
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-sm">
+          <span className="text-zinc-400">Or open an example:</span>
+          {EXAMPLES.map((e) => (
+            <button
+              key={e.id}
+              onClick={() => onExample(e.id)}
+              title={e.hint}
+              className="group inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-white px-3 py-1 text-zinc-700 transition hover:border-zinc-300 hover:text-zinc-950"
+            >
+              {e.label}
+              <ArrowRight className="h-3.5 w-3.5 text-zinc-400 transition group-hover:translate-x-0.5 group-hover:text-zinc-700" />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mx-auto mt-20 max-w-5xl">
+        <h2 className="text-center text-xs font-semibold uppercase tracking-widest text-zinc-400">How it works</h2>
+        <ol className="mt-6 grid gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 sm:grid-cols-2 lg:grid-cols-4">
+          {steps.map((s, i) => (
+            <li key={s.title} className="bg-white p-5">
+              <div className="flex items-center gap-2">
+                <s.icon className="h-4 w-4 text-zinc-400" strokeWidth={1.75} />
+                <span className="text-xs tabular-nums text-zinc-400">0{i + 1}</span>
+              </div>
+              <h3 className="mt-3 text-sm font-semibold">{s.title}</h3>
+              <p className="mt-1 text-sm leading-relaxed text-zinc-500">{s.text}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-xs text-zinc-400">
+          <Calculator className="h-3.5 w-3.5" />
+          The overall score is computed in code from the criterion scores (median of 3 AI passes), not picked by the model.
+        </p>
+      </div>
     </div>
+  );
+}
+
+function SavedSkeleton() {
+  return (
+    <div className="animate-pulse space-y-6">
+      <div className="h-40 rounded-2xl bg-zinc-200/60" />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="h-96 rounded-2xl bg-zinc-200/60" />
+        <div className="h-96 rounded-2xl bg-zinc-200/60" />
+      </div>
+    </div>
+  );
+}
+
+function GithubMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className={className}>
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+    </svg>
   );
 }

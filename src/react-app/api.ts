@@ -1,9 +1,9 @@
-import type { AnalysisFailure, AnalysisResult, StreamEvent } from "../shared/schema";
+import type { AnalysisFailure, AnalysisResult, ProgressStep, StreamEvent } from "../shared/schema";
 
 export type Outcome = { ok: true; result: AnalysisResult } | { ok: false; error: AnalysisFailure };
 
 /** Calls the streaming analyze endpoint, reporting progress events as they arrive. */
-export async function analyze(url: string, fresh: boolean, onProgress: (message: string) => void): Promise<Outcome> {
+export async function analyze(url: string, fresh: boolean, onProgress: (step: ProgressStep, message: string) => void): Promise<Outcome> {
   let res: Response;
   try {
     res = await fetch("/api/analyze", {
@@ -29,7 +29,7 @@ export async function analyze(url: string, fresh: boolean, onProgress: (message:
       buffer = buffer.slice(nl + 1);
       if (!line) continue;
       const event = JSON.parse(line) as StreamEvent;
-      if (event.type === "progress") onProgress(event.message);
+      if (event.type === "progress") onProgress(event.step, event.message);
       else if (event.type === "result") return { ok: true, result: event.result };
       else return { ok: false, error: event.error };
     }

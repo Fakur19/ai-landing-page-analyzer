@@ -80,7 +80,7 @@ URL ──► 1. URL guard ──► 2. Render in headless Chrome ──► 3. E
 2. **Render** (`render.ts`): the page is opened at 1280×800 in Cloudflare Browser Rendering. The renderer waits for network idle, scrolls through the page once to trigger lazy content, and removes fixed cookie/consent overlays. Then a script runs in the page:
    - It stamps every element with its position (`data-lpa-rect`) and marks invisible ones (`data-lpa-hidden`).
    - It copies text out of iframes (including cross-origin ones, such as a Feefo review widget) and out of shadow DOM, because neither is part of `page.content()`.
-   - It takes two screenshots: the first screen (for the vision model) and the full page, capped at 5000 px (for the UI).
+   - It takes two screenshots: the first screen (for the vision model) and the full page, capped at 5000 px (for the UI; JPEG quality 72, dropping to 50 if the file wouldn't fit in a D1 row).
 
    If the browser is unavailable, the app falls back to a plain `fetch` of the HTML and says so in the result.
 3. **Extract** (`extract.ts`): the HTML becomes an ordered **page model**. Each meaningful element gets an ID (`E1…En`), a type, its exact visible text, and its position:
@@ -104,7 +104,13 @@ URL ──► 1. URL guard ──► 2. Render in headless Chrome ──► 3. E
 8. **Score**: computed in code from the per-criterion medians. The LLM never outputs the overall number.
 9. **Result**: progress is streamed to the browser as NDJSON. The finished analysis is stored in D1 and gets a shareable link (`/?id=…`). The same URL analyzed again within 10 minutes is served from cache (with a "Re-analyze" button). There is a simple per-IP limit of 20 analyses per hour.
 
-The UI shows the score with its breakdown, the summary, and the issues next to the full-page screenshot. Each issue is drawn as a numbered box on the element it refers to, and the fold line is marked.
+The UI puts the evidence next to every claim:
+- **Score card**: the score, the summary, and a per-criterion breakdown, so the number explains itself.
+- **Issue cards**: each one shows a crop of the screenshot around the cited element (outlined), the verbatim quote, why it matters, the fix, and suggested copy. The crop is pure CSS (the full screenshot positioned inside an aspect-ratio box), so no image processing runs on the server.
+- **Page viewer**: the full-page screenshot in a browser frame, with numbered markers and the fold line. Hovering or clicking an issue spotlights its element, by dimming the rest of the page and scrolling to it. A *First screen* toggle shows exactly what the vision pass saw, and *Expand* opens a full-size view that steps through the issues with ← →.
+- **Examples**: the start page links to the three saved test analyses. They load from D1 and don't re-run anything.
+
+![Issue card with element crop, and the page viewer spotlighting the same element](docs/screenshots/viewer-spotlight.png)
 
 ### Why it is built this way
 
@@ -473,7 +479,10 @@ src/worker/      Hono API + pipeline
   llm.ts           LLM clients + logging of every call
   grounding.ts     quote verification
   scoring.ts       weighted score + median across samples
-src/react-app/   UI
+src/react-app/   UI (React + Tailwind)
+  components/Results.tsx      result page layout
+  components/IssueList.tsx    issue cards; ElementCrop.tsx crops the screenshot around an element
+  components/Screenshot.tsx   page viewer; ShotCanvas.tsx draws markers/spotlight; Lightbox.tsx full-size view
 src/shared/      zod schemas and API types shared by worker and UI
 migrations/      D1 schema
 test/            vitest unit tests + HTML fixture

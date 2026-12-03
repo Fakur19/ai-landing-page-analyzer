@@ -15,6 +15,7 @@ export interface RenderedPage {
 
 export const VIEWPORT = { width: 1280, height: FOLD_PX };
 const MAX_FULL_HEIGHT = 5000;
+const MAX_STORED_SCREENSHOT_B64 = 1_700_000;
 
 // Runs inside the page. Kept as a string so the Worker bundle doesn't need DOM types.
 const SCROLL_SCRIPT = `(async () => {
@@ -101,14 +102,19 @@ export async function renderWithBrowser(env: Env, url: URL): Promise<RenderedPag
     const viewportJpegBase64 = (await page.screenshot({ type: "jpeg", quality: 70, encoding: "base64" })) as string;
     const fullHeight = Math.min(Math.max(docHeight, VIEWPORT.height), MAX_FULL_HEIGHT);
     let fullJpegBase64 = viewportJpegBase64;
-    try {
-      fullJpegBase64 = (await page.screenshot({
+    const fullShot = async (quality: number) =>
+      (await page.screenshot({
         type: "jpeg",
-        quality: 50,
+        quality,
         encoding: "base64",
         clip: { x: 0, y: 0, width: VIEWPORT.width, height: fullHeight },
         captureBeyondViewport: true,
       })) as string;
+    try {
+      // Sharp enough for the zoomed-in element crops in the UI; fall back to a smaller file if it
+      // wouldn't fit in a D1 row (see db.ts saveSuccess).
+      fullJpegBase64 = await fullShot(72);
+      if (fullJpegBase64.length > MAX_STORED_SCREENSHOT_B64) fullJpegBase64 = await fullShot(50);
     } catch {
       // keep the viewport shot
     }

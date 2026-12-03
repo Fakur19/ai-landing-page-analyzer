@@ -1,72 +1,104 @@
-import { useEffect, useRef } from "react";
+import { Lock, Maximize2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { AnalysisResult } from "../../shared/schema";
+import ShotCanvas, { FOLD, locatedIssues } from "./ShotCanvas";
 
-const FOLD = 800;
+type View = "full" | "first";
 
-/** Full-page screenshot with numbered boxes on the elements each issue refers to. */
+/** Page viewer: the screenshot framed as a browser window, with issue markers. */
 export default function Screenshot({
   result,
-  active,
+  highlight,
   onSelect,
+  onExpand,
 }: {
   result: AnalysisResult;
-  active: number | null;
+  highlight: number | null;
   onSelect: (n: number) => void;
+  onExpand: (n: number | null) => void;
 }) {
   const shot = result.screenshot!;
+  const [view, setView] = useState<View>("full");
   const scroller = useRef<HTMLDivElement>(null);
-  const markers = useRef<Record<number, HTMLButtonElement | null>>({});
+  const markers = useRef<Record<number, HTMLElement | null>>({});
+  const located = locatedIssues(result);
+  const visible = view === "first" ? located.filter((i) => i.rect!.y < FOLD) : located;
 
+  // Bring the highlighted element into view inside the viewer (not the page).
   useEffect(() => {
-    if (active === null) return;
-    const el = markers.current[active];
+    if (highlight === null) return;
+    const el = markers.current[highlight];
     const box = scroller.current;
-    if (el && box) box.scrollTo({ top: el.offsetTop - box.clientHeight / 3, behavior: "smooth" });
-  }, [active]);
+    if (!el || !box) return;
+    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    box.scrollTo({ top: Math.max(0, top - box.clientHeight / 3), behavior: "smooth" });
+  }, [highlight, view]);
 
-  const pct = (v: number, of: number) => `${(v / of) * 100}%`;
-  const located = result.issues.filter((i) => i.rect && i.rect.w > 0 && i.rect.h > 0 && i.rect.y < shot.height);
+  const host = (() => {
+    try {
+      const u = new URL(result.final_url);
+      return u.host + (u.pathname !== "/" ? u.pathname : "");
+    } catch {
+      return result.final_url;
+    }
+  })();
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white">
-      <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2 text-xs text-slate-500">
-        <span>Page as rendered at {shot.width}px wide</span>
-        <span>{located.length} of {result.issues.length} issues located on the page</span>
-      </div>
-      <div ref={scroller} className="max-h-[75vh] overflow-y-auto">
-        <div className="relative">
-          <img src={shot.data_url} alt={`Screenshot of ${result.final_url}`} className="block w-full" />
-          {shot.height > FOLD && (
-            <div className="pointer-events-none absolute inset-x-0 border-t-2 border-dashed border-fuchsia-500" style={{ top: pct(FOLD, shot.height) }}>
-              <span className="absolute right-1 top-0.5 rounded bg-fuchsia-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">fold (first screen)</span>
-            </div>
-          )}
-          {located.map((i) => {
-            const r = i.rect!;
-            const isActive = active === i.n;
-            return (
-              <button
-                key={i.n}
-                ref={(el) => {
-                  markers.current[i.n] = el;
-                }}
-                onClick={() => onSelect(i.n)}
-                aria-label={`Issue ${i.n}: ${i.title}`}
-                className={`absolute rounded-sm border-2 transition ${isActive ? "border-rose-600 bg-rose-500/20 ring-4 ring-rose-300/60" : "border-rose-500/80 bg-rose-500/5 hover:bg-rose-500/15"}`}
-                style={{
-                  left: pct(r.x, shot.width),
-                  top: pct(r.y, shot.height),
-                  width: pct(Math.min(r.w, shot.width - r.x), shot.width),
-                  height: pct(Math.min(Math.max(r.h, 16), shot.height - r.y), shot.height),
-                }}
-              >
-                <span className="absolute -left-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-rose-600 text-xs font-bold text-white shadow">
-                  {i.n}
-                </span>
-              </button>
-            );
-          })}
+    <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
+      {/* Browser chrome */}
+      <div className="flex items-center gap-3 border-b border-zinc-200 bg-zinc-50 px-3 py-2">
+        <div className="flex gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-zinc-300" />
+          <span className="h-2.5 w-2.5 rounded-full bg-zinc-300" />
+          <span className="h-2.5 w-2.5 rounded-full bg-zinc-300" />
         </div>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md bg-white px-2.5 py-1 text-xs text-zinc-500 ring-1 ring-zinc-200">
+          <Lock className="h-3 w-3 shrink-0 text-zinc-400" />
+          <span className="truncate">{host}</span>
+        </div>
+        <div className="flex shrink-0 rounded-md bg-zinc-200/70 p-0.5 text-xs font-medium">
+          {(["full", "first"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setView(v)}
+              className={`rounded px-2 py-0.5 transition ${view === v ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-800"}`}
+            >
+              {v === "full" ? "Full page" : "First screen"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div ref={scroller} className="thin-scroll max-h-[calc(100vh-14rem)] min-h-64 overflow-y-auto bg-zinc-100">
+        <ShotCanvas
+          shot={shot}
+          issues={visible}
+          highlight={highlight}
+          visibleHeight={view === "first" ? FOLD : undefined}
+          showFold={view === "full"}
+          alt={`Screenshot of ${result.final_url}`}
+          onSelect={onSelect}
+          markerRefs={markers}
+        />
+      </div>
+
+      <div className="flex items-center justify-between gap-3 border-t border-zinc-200 px-4 py-2.5 text-xs text-zinc-500">
+        <span>
+          <span className="font-medium text-zinc-700">
+            {located.length} of {result.issues.length}
+          </span>{" "}
+          issues located · rendered at {shot.width}px
+          {view === "first" && " · what the vision pass saw"}
+        </span>
+        <button
+          type="button"
+          onClick={() => onExpand(highlight)}
+          className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-medium text-zinc-700 transition hover:bg-zinc-100"
+        >
+          <Maximize2 className="h-3.5 w-3.5" />
+          Expand
+        </button>
       </div>
     </div>
   );
