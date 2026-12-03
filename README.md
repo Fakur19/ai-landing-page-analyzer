@@ -2,11 +2,19 @@
 
 Paste the URL of a landing page and get a conversion review: an overall **score**, a **page summary**, and **3–5 specific issues**. Each issue points at the exact element on the page (quoted and boxed on a screenshot) and explains why it matters and how to fix it.
 
-**Live app:** https://ai-landing-page-analyzer.slimshady-works.workers.dev
-
-Built for the KPI Media Associate AI Engineer take-home.
+**Live app:** https://ai-landing-page-analyzer.slimshady-works.workers.dev · Built for the KPI Media Associate AI Engineer take-home.
 
 ![Start page: a real result being scanned, with findings pinned to the page](docs/screenshots/landing.png)
+
+## At a glance
+
+- **Grounded, not generic.** Every issue quotes an element of the page. Code checks that the quote really is in that element; findings that can't be verified are dropped.
+- **The score is computed in code.** The model rates six criteria 0–10 against a written rubric. Three samples run in parallel, and the median of each criterion is weighted into the 0–100 score.
+- **Refuses what it can't read.** Bot walls, error pages, parked and near-empty pages are rejected with the reason, before any LLM call.
+- **Sees the page.** A headless browser records where every element sits and takes screenshots; a vision pass reviews the first screen (the optional feature).
+- **Every LLM call is logged** in one D1 table: request, raw output, tokens, latency, status and errors.
+
+**Contents:** [Results](#results-on-three-test-pages) · [How it works](#how-the-app-works) · [Scoring](#how-the-score-is-decided) · [LLM log](#llm-call-log) · [Prompts](#prompts) · [Limitations](#limitations-and-trade-offs) · [Run it](#run-it-locally)
 
 | | |
 |---|---|
@@ -17,6 +25,7 @@ Built for the KPI Media Associate AI Engineer take-home.
 | AI | DeepSeek `deepseek-v4.1-flash` (OpenAI-compatible gateway) for both the analysis and the visual pass (it accepts images); Workers AI `llama-4-scout-17b-16e-instruct` as the vision fallback |
 | Rendering | Cloudflare Browser Rendering (headless Chrome via `@cloudflare/puppeteer`) |
 | Hosting | Cloudflare Workers |
+
 
 ---
 
@@ -35,7 +44,9 @@ A focused SaaS sign-up page: one email form, very few exits. Expected to score b
 
 Breakdown: Clarity of offer 6/10, Call to action 7/10, Trust & proof 4/10, Specific, benefit-led copy 6/10, Low friction & focus 8/10, Visual hierarchy 6/10.
 
-![Shopify free trial result](docs/screenshots/shopify.png)
+[![Shopify free trial result (top of the page; click for the full-page screenshot)](docs/screenshots/shopify-preview.png)](docs/screenshots/shopify.png)
+
+<sub>Top of the result page. [Full-page screenshot](docs/screenshots/shopify.png).</sub>
 
 ### LINGsCARS: 59/100
 
@@ -43,7 +54,9 @@ A famously loud UK car-leasing site: carousel, many deals, busy design. [Open th
 
 Breakdown: Clarity of offer 6/10, Call to action 6/10, Trust & proof 6/10, Specific, benefit-led copy 6/10, Low friction & focus 6/10, Visual hierarchy 5/10.
 
-![LINGsCARS result](docs/screenshots/lingscars.png)
+[![LINGsCARS result (top of the page; click for the full-page screenshot)](docs/screenshots/lingscars-preview.png)](docs/screenshots/lingscars.png)
+
+<sub>Top of the result page. [Full-page screenshot](docs/screenshots/lingscars.png).</sub>
 
 ### Pinhome – AC cleaning, Jakarta Barat: 57/100
 
@@ -51,7 +64,9 @@ Breakdown: Clarity of offer 6/10, Call to action 6/10, Trust & proof 6/10, Speci
 
 Breakdown: Clarity of offer 7/10, Call to action 4/10, Trust & proof 8/10, Specific, benefit-led copy 6/10, Low friction & focus 3/10.
 
-![Pinhome – AC cleaning, Jakarta Barat result](docs/screenshots/pinhome.png)
+[![Pinhome – AC cleaning, Jakarta Barat result (top of the page; click for the full-page screenshot)](docs/screenshots/pinhome-preview.png)](docs/screenshots/pinhome.png)
+
+<sub>Top of the result page. [Full-page screenshot](docs/screenshots/pinhome.png).</sub>
 
 **Reading the results.** The spread is narrower than one might expect (≈57–62), and that is a finding in itself:
 - Shopify's trial page is focused (friction 8/10, CTA 7/10). It loses points because it has almost no proof near the form and a headline that doesn't say what you get.
@@ -65,18 +80,22 @@ Results were captured on 2026-12-03 from the deployed app (`prompt_version` v6).
 
 ## How the app works
 
-```
-URL ──► 1. URL guard ──► 2. Render in headless Chrome ──► 3. Extract page model ──► 4. Content gate
-                           (fallback: plain HTTP fetch)        (E1…En + positions)       (no LLM call if
-                                                                                          unreadable / thin)
-                                                                         │
-                     ┌───────────────────────────────────────────────────┘
-                     ▼
-        5. Visual pass (vision model on the first screen) ──► 6. Analysis ×3 in parallel (DeepSeek)
-                                                                         │
-                                                                         ▼
-        9. Save + stream result ◄── 8. Score in code (median) ◄── 7. Validate + ground every quote
-```
+![Pipeline: guard, render, extract and gate run in code; a vision pass and three parallel analysis samples are the model calls; quotes are verified and the score is computed in code; every model call is logged](docs/pipeline.svg)
+
+| # | Step | What happens | Code |
+|---|---|---|---|
+| 1 | Guard | Only public `http(s)` URLs. Private, link-local and metadata IPs and URLs with credentials are rejected. | `urlGuard.ts` |
+| 2 | Render | Headless Chrome (Cloudflare Browser Rendering) at 1280×800 records every element's position, reads iframe and shadow-DOM text, and takes a first-screen and a full-page screenshot. Plain `fetch` if the browser is unavailable. | `render.ts` |
+| 3 | Extract | HTML becomes an ordered page model (`E1…En`: type, exact text, position), plus facts counted in code: CTAs, form fields, nav links, word count. | `extract.ts` |
+| 4 | Gate | Unreachable, non-HTML, bot-protected, parked or too-thin pages are refused with the reason. No tokens spent. | `gate.ts` |
+| 5 | Look | Vision pass on the first screen: headline, CTA visibility, 3–6 observations. DeepSeek, Workers AI as backup, 30 s time-box each. | `llm.ts` |
+| 6 | Judge | Three parallel DeepSeek samples (temperature 0.6): summary, six criterion scores, 3–5 issues. | `analyze.ts` |
+| 7 | Verify | zod schema check, then every quote must occur in the element it cites. One corrective retry if no sample has 3 verified issues. | `grounding.ts` |
+| 8 | Score | Median per criterion, weighted total computed in code. | `scoring.ts` |
+| 9 | Save & stream | Stored in D1 with a share link (`/?id=…`). Progress streamed as NDJSON. 10-minute cache, 20 analyses per hour per IP. | `index.ts` |
+
+<details>
+<summary><b>Step-by-step details</b></summary>
 
 1. **URL guard** (`src/worker/urlGuard.ts`): only `http(s)` on standard ports. Rejects localhost, private, link-local and metadata IPs, `.local`/`.internal` hosts, and URLs with credentials in them.
 2. **Render** (`render.ts`): the page is opened at 1280×800 in Cloudflare Browser Rendering. The renderer waits for network idle, scrolls through the page once to trigger lazy content, and removes fixed cookie/consent overlays. Then a script runs in the page:
@@ -106,11 +125,13 @@ URL ──► 1. URL guard ──► 2. Render in headless Chrome ──► 3. E
 8. **Score**: computed in code from the per-criterion medians. The LLM never outputs the overall number.
 9. **Result**: progress is streamed to the browser as NDJSON. The finished analysis is stored in D1 and gets a shareable link (`/?id=…`). The same URL analyzed again within 10 minutes is served from cache (with a "Re-analyze" button). There is a simple per-IP limit of 20 analyses per hour.
 
-The UI puts the evidence next to every claim:
-- **Score card**: the score, the summary, and a per-criterion breakdown, so the number explains itself.
-- **Issue cards**: each one shows a crop of the screenshot around the cited element (outlined), the verbatim quote, why it matters, the fix, and suggested copy. The crop is pure CSS (the full screenshot positioned inside an aspect-ratio box), so no image processing runs on the server.
-- **Page viewer**: the full-page screenshot in a browser frame, with numbered markers and the fold line. Hovering or clicking an issue spotlights its element, by dimming the rest of the page and scrolling to it. A *First screen* toggle shows exactly what the vision pass saw, and *Expand* opens a full-size view that steps through the issues with ← →.
-- **Start page**: the hero is a real result, not an illustration. It shows the first screen of lingscars.com as the analyzer rendered it. A scan line reveals the page over an ordered-dither (Bayer) pixel rendering of the same screenshot, drawn on a canvas, and pins two of the issues it found. Below it are a timeline of a real run (model calls vs. plain code) and three saved analyses (two of the test pages plus the author's own landing page), which load from D1 without re-running anything. Animations respect `prefers-reduced-motion`.
+</details>
+
+### What the result page shows
+
+- **Score card**: the score, the summary and a per-criterion breakdown, so the number explains itself.
+- **Issue cards**: a crop of the screenshot around the cited element (outlined), the verified quote, why it matters, the fix and suggested copy. The crop is pure CSS, so no image processing runs on the server.
+- **Page viewer**: the full-page screenshot with numbered markers and the fold line. Hovering an issue spotlights its element; *Expand* opens a full-size view that steps through the issues with ← →.
 
 ![Issue card with element crop, and the page viewer spotlighting the same element](docs/screenshots/viewer-spotlight.png)
 
@@ -125,18 +146,25 @@ The UI puts the evidence next to every claim:
   - A long run of plain links (a project directory) is treated as a link list, not 30 CTAs.
   - Menu toggle buttons are not CTAs.
   - The cookie-banner filter only matches whole tokens, so `class="trusted-partners"` survives.
-- **Reasoning ("thinking") mode is off, based on a measurement.** The gateway supports `reasoning_effort`. I replayed the exact stored analysis inputs of the three test pages from `llm_calls`, 5 samples each, with the default setting and with `reasoning_effort: "high"`:
+- **Reasoning ("thinking") mode is off, based on a measurement.** On the same stored inputs, `reasoning_effort: "high"` was 2–3× slower, used about 3× the output tokens, scored 4–8 points lower and was less consistent, with the same 100% grounding rate.
 
-  | Page | Setting | Scores (5 samples) | Spread | Latency (median) | Output tokens (median) | Quotes found on page |
-  |---|---|---|---|---|---|---|
-  | Shopify free trial | default | 62, 64, 63, 59, 57 | 7 | 9.9 s | 1,463 | 25/25 |
-  | | high | 56, 62, 56, 58, 65 | 9 | 22.5 s | 3,203 | 25/25 |
-  | LINGsCARS | default | 62, 62, 57, 61, 56 | 6 | 17.1 s | 1,619 | 25/25 |
-  | | high | 53, 52, 61, 52, 57 | 9 | 38.3 s | 4,785 | 25/25 |
-  | Pinhome | default | 56, 54, 54, 56, 58 | 4 | 11.4 s | 1,589 | 25/25 |
-  | | high | 52, 50, 57, 50, 51 | 7 | 35.4 s | 4,817 | 25/25 |
+<details>
+<summary>Measurement: three test pages × 5 samples, default vs. <code>reasoning_effort: "high"</code></summary>
 
-  Thinking was 2–3× slower and used about 3× the output tokens. It was *less* consistent (larger spread), and it scored 4–8 points lower across the board. That makes it stricter, not demonstrably more accurate. The issues covered the same themes; a few were sharper (e.g. "the 'Termurah' price-match promise can't be verified because no price is shown"). Grounding was 100% in both settings. For a tool where the user waits for the result, that trade isn't worth it. The heavy lifting for accuracy is done in code anyway: grounding, the code-computed score, and the median of three samples.
+The exact analysis inputs stored in `llm_calls` were replayed.
+
+| Page | Setting | Scores (5 samples) | Spread | Latency (median) | Output tokens (median) | Quotes found on page |
+|---|---|---|---|---|---|---|
+| Shopify free trial | default | 62, 64, 63, 59, 57 | 7 | 9.9 s | 1,463 | 25/25 |
+| | high | 56, 62, 56, 58, 65 | 9 | 22.5 s | 3,203 | 25/25 |
+| LINGsCARS | default | 62, 62, 57, 61, 56 | 6 | 17.1 s | 1,619 | 25/25 |
+| | high | 53, 52, 61, 52, 57 | 9 | 38.3 s | 4,785 | 25/25 |
+| Pinhome | default | 56, 54, 54, 56, 58 | 4 | 11.4 s | 1,589 | 25/25 |
+| | high | 52, 50, 57, 50, 51 | 7 | 35.4 s | 4,817 | 25/25 |
+
+Thinking was 2–3× slower and used about 3× the output tokens. It was *less* consistent (larger spread), and it scored 4–8 points lower across the board. That makes it stricter, not demonstrably more accurate. The issues covered the same themes; a few were sharper (e.g. "the 'Termurah' price-match promise can't be verified because no price is shown"). Grounding was 100% in both settings. For a tool where the user waits for the result, that trade isn't worth it. The heavy lifting for accuracy is done in code anyway: grounding, the code-computed score, and the median of three samples.
+
+</details>
 
 ---
 
@@ -207,9 +235,14 @@ Sample rows from the production `llm_calls` table (`wrangler d1 execute landing-
 ## Prompts
 
 <!-- PROMPTS:START (generated by `npm run docs:prompts`, do not edit by hand) -->
-Prompt version: `v6` (stored in every `llm_calls` row). Source: [`src/worker/prompts.ts`](src/worker/prompts.ts).
+Prompt version: `v6` (stored in every `llm_calls` row). Source: [`src/worker/prompts.ts`](src/worker/prompts.ts). Each prompt is shown in full; click to expand.
 
-### 1. Visual pass: system prompt (DeepSeek with image input; Workers AI `llama-4-scout` as fallback)
+### 1. Visual pass (DeepSeek with image input; Workers AI `llama-4-scout` as fallback)
+
+Asks for the headline and primary CTA as seen, and 3–6 observations on hierarchy, clutter, contrast and imagery, as JSON.
+
+<details>
+<summary>System prompt (19 lines)</summary>
 
 ````text
 You are a conversion-focused UX reviewer. You will see a screenshot of the FIRST SCREEN (1280x800, above the fold) of a landing page that visitors reach from a paid ad.
@@ -233,7 +266,10 @@ Return ONLY a JSON object with this exact shape:
 }
 ````
 
-User message = this text + the 1280×800 above-the-fold screenshot as an inline JPEG:
+</details>
+
+<details>
+<summary>User message: this text + the 1280×800 first-screen screenshot as an inline JPEG (3 lines)</summary>
 
 ````text
 Landing page URL: https://acme.test/
@@ -241,7 +277,14 @@ Page title: Acme Plumbing – 24/7 Emergency Plumbers in Austin
 Analyze the first-screen screenshot below and return the JSON object.
 ````
 
+</details>
+
 ### 2. Main analysis: system prompt (DeepSeek, 3 parallel samples at temperature 0.6)
+
+The role, the grounding rules (quote exact text of a cited element, don't claim something is missing if an embed couldn't be read), the 0–10 rubric with anchors for each criterion, and the JSON output shape.
+
+<details>
+<summary>System prompt (87 lines)</summary>
 
 ````text
 You are a senior conversion-rate-optimization (CRO) analyst at a performance-marketing agency that runs paid ads for small and medium businesses. A visitor clicked an ad and landed on the page below. Your job: judge how well THIS page gets that visitor to take ONE primary action (buy, sign up, book, call, request a quote, …) and find the specific problems most likely to stop them.
@@ -333,9 +376,14 @@ OUTPUT — return ONLY one JSON object, no markdown:
 }
 ````
 
+</details>
+
 ### 3. Main analysis: user message
 
 Built per page by `buildAnalysisUserPrompt()`. Example generated from the test fixture `test/fixtures/landing.html` (static mode, so no positions or visual notes):
+
+<details>
+<summary>Example user message (52 lines)</summary>
 
 ````text
 URL: https://acme.test/
@@ -392,11 +440,16 @@ Reply with ONLY one JSON object with EXACTLY this structure (no other keys, no m
 "summary" and each criterion MUST be objects with exactly those keys. When status is "ok", "issues" must contain 3 to 5 items.
 ````
 
+</details>
+
 When a screenshot was analyzed, the "VISUAL OBSERVATIONS" block lists the vision model's headline/CTA reading and its observations, and elements carry `ATF` (above the fold) tags.
 
 ### 4. Corrective retry (only when validation or grounding fails)
 
 The previous answer is appended as an assistant message, followed by:
+
+<details>
+<summary>Retry message (23 lines)</summary>
 
 ````text
 Your previous answer had problems that must be fixed:
@@ -423,6 +476,8 @@ Reply with ONLY one JSON object with EXACTLY this structure (no other keys, no m
 }
 "summary" and each criterion MUST be objects with exactly those keys. When status is "ok", "issues" must contain 3 to 5 items.
 ````
+
+</details>
 <!-- PROMPTS:END -->
 
 ---
@@ -464,7 +519,8 @@ npm run deploy
 
 `npm run docs:prompts` regenerates the prompt section of this README from `src/worker/prompts.ts`.
 
-### Project layout
+<details>
+<summary><b>Project layout</b></summary>
 
 ```
 src/worker/      Hono API + pipeline
@@ -486,3 +542,5 @@ src/shared/      zod schemas and API types shared by worker and UI
 migrations/      D1 schema
 test/            vitest unit tests + HTML fixture
 ```
+
+</details>
