@@ -2,7 +2,7 @@
 
 Paste the URL of a landing page and get a conversion review: an overall **score**, a **page summary**, and **3–5 specific issues**. Each issue points at the exact element on the page (quoted and boxed on a screenshot) and explains why it matters and how to fix it.
 
-**Live app:** https://ai-landing-page-analyzer.slimshady-works.workers.dev · Built for the KPI Media Associate AI Engineer take-home.
+**Live app:** https://ai-landing-page-analyzer.slim-shady.workers.dev · Built for the KPI Media Associate AI Engineer take-home.
 
 ![Start page: a real result being scanned, with findings pinned to the page](docs/screenshots/landing.png)
 
@@ -40,7 +40,7 @@ Paste the URL of a landing page and get a conversion review: an overall **score*
 
 ### Barker Beds: 76/100
 
-A direct-to-consumer brand selling orthopedic beds for large dogs: one hero, one "Shop all beds" button, lots of proof further down. [Open the live result](https://ai-landing-page-analyzer.slimshady-works.workers.dev/?id=73301fbf-b8d1-400f-a061-dc4a3128c14e).
+A direct-to-consumer brand selling orthopedic beds for large dogs: one hero, one "Shop all beds" button, lots of proof further down. [Open the live result](https://ai-landing-page-analyzer.slim-shady.workers.dev/?id=73301fbf-b8d1-400f-a061-dc4a3128c14e).
 
 Breakdown: Clarity of offer 8/10, Call to action 8/10, Trust & proof 7/10, Specific, benefit-led copy 8/10, Low friction & focus 6/10, Visual hierarchy 8/10.
 
@@ -50,7 +50,7 @@ Breakdown: Clarity of offer 8/10, Call to action 8/10, Trust & proof 7/10, Speci
 
 ### Shopify free trial: 62/100
 
-A focused SaaS sign-up page: one email form, very few exits. [Open the live result](https://ai-landing-page-analyzer.slimshady-works.workers.dev/?id=d1fa376a-6d8c-4066-8609-d72c8d366e2f).
+A focused SaaS sign-up page: one email form, very few exits. [Open the live result](https://ai-landing-page-analyzer.slim-shady.workers.dev/?id=d1fa376a-6d8c-4066-8609-d72c8d366e2f).
 
 Breakdown: Clarity of offer 6/10, Call to action 7/10, Trust & proof 4/10, Specific, benefit-led copy 6/10, Low friction & focus 8/10, Visual hierarchy 6/10.
 
@@ -60,7 +60,7 @@ Breakdown: Clarity of offer 6/10, Call to action 7/10, Trust & proof 4/10, Speci
 
 ### Pinhome – AC cleaning, Jakarta Barat: 57/100
 
-**The page with clear problems.** An Indonesian local-service page an ad would point to, but it has no booking button (ordering means downloading an app) and it carries the whole property-marketplace navigation. Pinhome answers the headless browser with HTTP 403, so this run also shows the **fallback path** (raw HTML, no screenshot, visual hierarchy excluded from the score). [Open the live result](https://ai-landing-page-analyzer.slimshady-works.workers.dev/?id=c7c1e981-be3d-460a-b736-5030aad3c261).
+**The page with clear problems.** An Indonesian local-service page an ad would point to, but it has no booking button (ordering means downloading an app) and it carries the whole property-marketplace navigation. Pinhome answers the headless browser with HTTP 403, so this run also shows the **fallback path** (raw HTML, no screenshot, visual hierarchy excluded from the score). [Open the live result](https://ai-landing-page-analyzer.slim-shady.workers.dev/?id=c7c1e981-be3d-460a-b736-5030aad3c261).
 
 Breakdown: Clarity of offer 7/10, Call to action 4/10, Trust & proof 8/10, Specific, benefit-led copy 6/10, Low friction & focus 3/10.
 
