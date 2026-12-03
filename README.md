@@ -21,7 +21,42 @@ Built for the KPI Media Associate AI Engineer take-home.
 ## Results on three test pages
 
 <!-- TEST-PAGES:START -->
-_Screenshots are added in `docs/screenshots/` once the final runs are done._
+| Page | Score | Samples | Mode | Main findings |
+|---|---|---|---|---|
+| [Shopify free trial](https://www.shopify.com/free-trial) | **62** (Needs work) | 58 · 62 · 61 | browser | Headline doesn't explain what Shopify is or what the visitor gets; Trial discount figure is unexplained and looks like a bait-and-switch; No trust signals near the email signup form |
+| [LINGsCARS](https://www.lingscars.com/) | **59** (Needs work) | 59 · 57 · 61 | browser | Hero CTA does not explain what happens after clicking; No trust proof near the top CTA or deal prices; Why-choose copy uses claims without proof or numbers |
+| [Pinhome – AC cleaning, Jakarta Barat](https://www.pinhome.id/pinhome-home-service/service-cuci-ac/jakarta-barat) | **57** (Needs work) | 58 · 53 · 58 | static | No booking CTA in the main page flow — ordering requires leaving the site to download an app; Header navigation and property CTAs compete with the AC service offer; No prices shown for any AC service |
+
+### Shopify free trial: 62/100
+
+A focused SaaS sign-up page: one email form, very few exits. Expected to score best. [Open the live result](https://ai-landing-page-analyzer.slimshady-works.workers.dev/?id=d1fa376a-6d8c-4066-8609-d72c8d366e2f).
+
+Breakdown: Clarity of offer 6/10, Call to action 7/10, Trust & proof 4/10, Specific, benefit-led copy 6/10, Low friction & focus 8/10, Visual hierarchy 6/10.
+
+![Shopify free trial result](docs/screenshots/shopify.png)
+
+### LINGsCARS: 59/100
+
+A famously loud UK car-leasing site: carousel, many deals, busy design. [Open the live result](https://ai-landing-page-analyzer.slimshady-works.workers.dev/?id=14ed2bc6-6fa6-48b8-a00a-d689ba94caa7).
+
+Breakdown: Clarity of offer 6/10, Call to action 6/10, Trust & proof 6/10, Specific, benefit-led copy 6/10, Low friction & focus 6/10, Visual hierarchy 5/10.
+
+![LINGsCARS result](docs/screenshots/lingscars.png)
+
+### Pinhome – AC cleaning, Jakarta Barat: 57/100
+
+**The page with clear problems.** An Indonesian local-service page an ad would point to, but it has no booking button (ordering means downloading an app) and it carries the whole property-marketplace navigation. Pinhome answers the headless browser with HTTP 403, so this run also shows the **fallback path** (raw HTML, no screenshot, visual hierarchy excluded from the score). [Open the live result](https://ai-landing-page-analyzer.slimshady-works.workers.dev/?id=c7c1e981-be3d-460a-b736-5030aad3c261).
+
+Breakdown: Clarity of offer 7/10, Call to action 4/10, Trust & proof 8/10, Specific, benefit-led copy 6/10, Low friction & focus 3/10.
+
+![Pinhome – AC cleaning, Jakarta Barat result](docs/screenshots/pinhome.png)
+
+**Reading the results.** The spread is narrower than one might expect (≈57–62), and that is a finding in itself:
+- Shopify's trial page is focused (friction 8/10, CTA 7/10). It loses points because it has almost no proof near the form and a headline that doesn't say what you get.
+- LINGsCARS looks chaotic, but its text actually has a clear offer, prices and a 5.0 Feefo rating with 250 reviews. That is why it lands in the middle rather than at the bottom. Its issues are about the CTA wording and the clutter.
+- Pinhome is the weakest where it matters for ad traffic: call to action 4/10 and friction 3/10.
+
+Results were captured on 2026-12-03 from the deployed app (`prompt_version` v6). Scores vary by about ±3 between runs (see "How the score is decided").
 <!-- TEST-PAGES:END -->
 
 ---
@@ -128,7 +163,26 @@ Every LLM call (vision, the three analysis samples, any retry, and failures too)
 Schema: [`migrations/0001_init.sql`](migrations/0001_init.sql).
 
 <!-- LOG-SAMPLE:START -->
-_Sample rows are added after the final test runs._
+Sample rows from the production `llm_calls` table (`wrangler d1 execute landing-analyzer --remote`). `input` and `output` are truncated here; the table stores them in full.
+
+**A successful analysis** (Shopify free trial): one vision call plus three parallel analysis samples.
+
+| created_at | provider | model | purpose | in tok | out tok | total | latency ms | status | input (start) | output (start) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-03T00:38:57.748Z | workers-ai | `@cf/meta/llama-4-scout-17b-16e-instruct` | visual | 2265 | 380 | 2645 | 19406 | ok | `{"model":"@cf/meta/llama-4-scout-17b-16e-instruct","messages":[{"role"…` (1869 chars) | ````\n{\n  "headline_text": "Your business starts with Shopify"…` (1659 chars) |
+| 2026-12-03T00:39:05.396Z | api.cosmosin.io | `deepseek-v4.1-flash` | analysis | 4688 | 1409 | 6097 | 7639 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (16867 chars) | `{\n  "status": "ok",\n  "reason": null,\n  "summary": {\n    "pa…` (5691 chars) |
+| 2026-12-03T00:39:05.767Z | api.cosmosin.io | `deepseek-v4.1-flash` | analysis | 4688 | 1311 | 5999 | 8005 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (16867 chars) | `{"status": "ok", "reason": null, "summary": {"page_type": "S…` (5299 chars) |
+| 2026-12-03T00:39:05.879Z | api.cosmosin.io | `deepseek-v4.1-flash` | analysis | 4688 | 1454 | 6142 | 8114 | ok | `{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":…` (16867 chars) | `{\n  "status": "ok",\n  "reason": null,\n  "summary": {\n    "pa…` (5867 chars) |
+
+**Failures are logged too.** This was the first production request, sent before the secrets had propagated, while the vision model was also slow:
+
+| created_at | model | purpose | latency ms | status | error |
+|---|---|---|---|---|---|
+| 2026-12-02T17:02:24.729Z | `@cf/meta/llama-4-scout-17b-16e-instruct` | visual | 40000 | error | timed out after 40s |
+| 2026-12-02T17:02:24.767Z | `deepseek-v4.1-flash` | analysis | 0 | error | LLM_API_KEY is not configured |
+| 2026-12-02T17:02:24.768Z | `deepseek-v4.1-flash` | analysis | 0 | error | LLM_API_KEY is not configured |
+| 2026-12-02T17:02:24.768Z | `deepseek-v4.1-flash` | analysis | 0 | error | LLM_API_KEY is not configured |
+
 <!-- LOG-SAMPLE:END -->
 
 ---
@@ -360,6 +414,7 @@ Reply with ONLY one JSON object with EXACTLY this structure (no other keys, no m
 
 - **Browser Rendering quota.** On the Workers Free plan, headless browser time is limited per day. When it runs out, the app falls back to raw HTML. That fallback has no screenshot and no visual pass, and it fails on sites that block non-browser clients; the result says which mode was used.
 - **Latency.** An analysis takes about 30–70 s: rendering takes 10–30 s, the vision model 12–20 s (capped at 40 s), and the analysis samples about 12 s (in parallel). Progress is streamed so the wait is visible.
+- **Some sites block headless browsers** (Pinhome answers HTTP 403) but allow plain requests; others do the opposite (LINGsCARS blocks plain requests). Using the browser first with a fetch fallback covers both, but a site that blocks both can't be analyzed, and the app says so.
 - **Static fallback reads HTML without CSS.** Text that is normally hidden (rotating headlines, inactive tabs, carousel slides) can show up merged. The prompt tells the model not to report that as an issue, but static-mode results are clearly less reliable than browser-mode ones.
 - **Desktop only.** Positions and the fold are measured at 1280×800. A mobile pass (390×844) would be the natural next step, since most ad traffic is mobile.
 - **One page, as an anonymous first-time visitor.** The app doesn't log in, doesn't fill forms, and doesn't follow the CTA.

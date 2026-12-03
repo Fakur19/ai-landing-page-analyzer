@@ -82,7 +82,8 @@ const CTA_CLASS_RE = /(^|[\s_-])(btn|button|cta)([\s_-]|$)/i;
 const ACTION_TEXT_RE =
   /^(get|start|try|book|buy|sign\s?up|sign\s?in|log\s?in|join|subscribe|download|request|schedule|claim|order|shop|contact|register|apply|call|chat|whatsapp|talk|reserve|enroll|donate|add to (cart|bag)|free trial|see (plans|pricing)|view (plans|pricing)|learn more|hubungi|daftar|beli|pesan|coba|mulai|konsultasi|dapatkan|gabung|lihat)/i;
 const CONTACT_HREF_RE = /^(tel:|mailto:|sms:)|wa\.me|api\.whatsapp\.com|whatsapp:\/\//i;
-const NON_CTA_BUTTON_RE = /^(menu|close|open|toggle|search|next|previous|prev|×|x|☰|play|pause|accept( all)?|reject( all)?|ok|got it)$/i;
+const NON_CTA_BUTTON_RE =
+  /^(menu|close|open|toggle|search|next|previous|prev|×|x|☰|play|pause|(play|pause|mute|unmute|stop) (video|animation|slideshow)|(previous|next) slide|go to slide \d+|accept( all)?|reject( all)?|ok|got it)$/i;
 
 const MAX_TEXT = 1500;
 
